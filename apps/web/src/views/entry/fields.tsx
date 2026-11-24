@@ -132,6 +132,13 @@ export const Input = ({
  * O cursor é devolvido ao lugar depois de remascarar — sem isso, editar um
  * dígito no meio de `1.234,56` jogaria o cursor para o fim a cada tecla.
  */
+/** `1.000` → `1.000,00`, `1.000,5` → `1.000,50`; vazio continua vazio. */
+const padCents = (masked: string): string => {
+  if (masked === '') return masked;
+  const [integer = '', fraction = ''] = masked.split(',');
+  return `${integer},${fraction.padEnd(2, '0')}`;
+};
+
 export const MoneyInput = ({
   maxDecimals = 2,
   mask = true,
@@ -178,6 +185,21 @@ export const MoneyInput = ({
       className={`${mask && symbol !== '' ? (symbolSide === 'left' ? 'pl-9 ' : 'pr-7 ') : ''}${className ?? ''}`}
       ref={ref}
       value={shown}
+      onBlur={(event) => {
+        // Ao sair, `1.000` vira `1.000,00`: o campo termina escrito como o valor é.
+        if (mask && maskText === undefined && maxDecimals === 2) {
+          const element = event.target;
+          const padded = padCents(apply(element.value));
+          if (padded !== element.value) {
+            element.value = padded;
+            onChange?.({
+              target: element,
+              currentTarget: element,
+            } as unknown as React.ChangeEvent<HTMLInputElement>);
+          }
+        }
+        rest.onBlur?.(event);
+      }}
       onChange={(event) => {
         if (mask) {
           const element = event.target;

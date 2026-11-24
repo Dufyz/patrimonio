@@ -403,7 +403,10 @@ export const toleranceBand = (
  * texto são `null`: aporte que não compra nada não tem o que sugerir.
  */
 export const parseAmount = (text: string): string | null => {
-  const trimmed = text.trim().replace(/^R\$\s*/, '');
+  const trimmed = text
+    .trim()
+    .replace(/^R\$\s*/, '')
+    .replace(/,$/, '');
   if (trimmed === '') return null;
 
   let normalized: string;

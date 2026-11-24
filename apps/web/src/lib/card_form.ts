@@ -1,4 +1,5 @@
 import type { CardRequest } from '../api/card_write.js';
+import { normalizeMoney } from './money_mask.js';
 
 /** CRT-08 · O formulário de cartão: o que valida e o pedido que monta. */
 export type CardDraft = {
@@ -21,7 +22,7 @@ export const newCardDraft = (payAccountId = ''): CardDraft => ({
 
 export type CardErrors = Partial<Record<keyof CardDraft, string>>;
 
-const normalize = (v: string): string => v.trim().replace(/\./g, '').replace(',', '.');
+const normalize = normalizeMoney;
 const validDay = (v: string): boolean =>
   /^\d{1,2}$/.test(v) && Number(v) >= 1 && Number(v) <= 31;
 

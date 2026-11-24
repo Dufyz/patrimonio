@@ -10,6 +10,8 @@
  * nada daqui grava aporte, só mostra o que o plano produziria.
  */
 
+import { parseAmountInput } from './positions.js';
+
 export type Cents = number;
 
 export const MAX_RATE = 10_000;
@@ -126,14 +128,10 @@ export const parseRate = (text: string): number | null => {
 export const formatRate = (rate: number): string =>
   (rate / 100).toFixed(2).replace('.', ',').replace(/,?0+$/, '');
 
-/** `1.250,50` ou `1250.5` → centavos; recusa zero, negativo e lixo. */
+/** `1.250`, `1.250,50` ou `1250.5` → centavos; recusa zero, negativo e lixo. */
 export const parseMoneyText = (text: string): Cents | null => {
-  const cleaned = text.trim().replace(/\s|R\$/g, '');
-  if (cleaned === '') return null;
-  const normalized = cleaned.includes(',')
-    ? cleaned.replace(/\./g, '').replace(',', '.')
-    : cleaned;
-  if (!/^\d+(\.\d{1,2})?$/.test(normalized)) return null;
+  const normalized = parseAmountInput(text.replace(/\s|R\$/g, ''));
+  if (normalized === null || !/^\d+(\.\d{1,2})?$/.test(normalized)) return null;
   const cents = Math.round(Number(normalized) * 100);
   return cents > 0 ? cents : null;
 };

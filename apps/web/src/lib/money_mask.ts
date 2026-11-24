@@ -51,6 +51,19 @@ export const maskMoney = (raw: string, maxDecimals = 2): string => {
 };
 
 /**
+ * O que a máscara de dinheiro escreveu → decimal do contrato, de texto para texto:
+ * `1.500` → `1500`, `1.500,5` → `1500.5`, `1.500,` → `1500`. Sem vírgula, pontos
+ * em grupos de três dígitos são milhar (a máscara escreve `1.000` para mil); um
+ * ponto que não forma esses grupos (`36.84`) já é decimal e fica como está. Todo
+ * campo de dinheiro passa por aqui, para que `1.000` nunca vire "um real".
+ */
+export const normalizeMoney = (value: string): string => {
+  const text = value.trim().replace(/,$/, '');
+  if (text.includes(',')) return text.replaceAll('.', '').replace(',', '.');
+  return THOUSANDS.test(text) ? text.replaceAll('.', '') : text;
+};
+
+/**
  * Máscara de porcentagem: `13,75`. Só dígitos e a vírgula, até duas casas, e
  * nunca acima de 100 — um terceiro dígito que passaria disso é descartado.
  */

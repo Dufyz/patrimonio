@@ -356,7 +356,8 @@ export const priceStamp = (resource: PositionsResource): string | null => {
  * por `number`: é dinheiro, e a regra vale até no campo de formulário.
  */
 export const parseAmountInput = (typed: string): string | null => {
-  const trimmed = typed.trim();
+  // `1.000,` é o campo no meio da digitação: a vírgula sem casas vale o inteiro.
+  const trimmed = typed.trim().replace(/,$/, '');
   if (trimmed === '') return null;
 
   // Vírgula decimal: o ponto que sobrou é separador de milhar. Sem vírgula,

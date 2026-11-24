@@ -2,6 +2,7 @@ import type { ProjectionResource } from '@patrimonio/contracts';
 import type { DateOnly } from '@patrimonio/domain';
 
 import type { Band } from './chart/series.js';
+import { parseAmountInput } from './positions.js';
 
 /**
  * PRJ-02..08 · O que a tela de Projeção decide sem navegador. Nenhuma conta
@@ -35,10 +36,10 @@ export const parseReturnText = (text: string): string | null | undefined => {
 export const returnText = (value: string | null): string =>
   value === null ? '' : value.replace('.', ',');
 
-/** `1.000,50` ou `1000.5` → `1000.50`; inválido ou ≤ 0 é `undefined`. */
+/** `1.000`, `1.000,50` ou `1000.5` → `1000.50`; inválido ou ≤ 0 é `undefined`. */
 export const parseAmountText = (text: string): string | undefined => {
-  const cleaned = text.trim().replace(/\./g, '').replace(',', '.');
-  if (!/^\d+(\.\d{1,2})?$/.test(cleaned)) return undefined;
+  const cleaned = parseAmountInput(text);
+  if (cleaned === null || !/^\d+(\.\d{1,2})?$/.test(cleaned)) return undefined;
   const [whole = '0', cents = ''] = cleaned.split('.');
   const normalized = `${whole}.${cents.padEnd(2, '0')}`;
   return Number(normalized) > 0 ? normalized : undefined;

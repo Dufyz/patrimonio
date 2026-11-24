@@ -89,7 +89,7 @@ export const formatChangePercent = (current: Cents, previous: Cents): string | n
  */
 export const parseMoneyInput = (text: string): Cents | null => {
   const clean = text.replace(/R\$|\s/g, '');
-  if (clean === '' || !/^\d{1,3}(\.\d{3})*(,\d{1,2})?$|^\d+(,\d{1,2})?$/.test(clean))
+  if (clean === '' || !/^\d{1,3}(\.\d{3})*(,\d{0,2})?$|^\d+(,\d{0,2})?$/.test(clean))
     return null;
   const [whole = '', fraction = ''] = clean.replaceAll('.', '').split(',');
   return Number(whole) * 100 + Number(fraction.padEnd(2, '0'));

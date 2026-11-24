@@ -71,14 +71,13 @@ const decode = (value: string): { type: 'conta' | 'cartao'; id: string } | null 
   return { type: type === 'cartao' ? 'cartao' : 'conta', id: id ?? '' };
 };
 
-const normalize = (value: string): string =>
-  value.trim().replace(/\./g, '').replace(',', '.');
+const normalize = normalizeMoney;
 const validAmount = (value: string): boolean =>
   /^\d+(\.\d{1,2})?$/.test(normalize(value));
 
 export type RecurringErrors = Partial<
   Record<
-    'name' | 'category' | 'portfolio' | 'source' | 'day' | 'amount' | 'covers',
+    'name' | 'category' | 'source' | 'toAccount' | 'day' | 'amount' | 'covers',
     string
   >
 >;

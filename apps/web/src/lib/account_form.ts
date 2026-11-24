@@ -1,4 +1,5 @@
 import type { AccountRequest } from '../api/account_write.js';
+import { normalizeMoney } from './money_mask.js';
 
 /**
  * CTA-05 · O que o formulário de conta valida antes de mandar: nome único,
@@ -27,15 +28,13 @@ export const newAccountDraft = (today: string): AccountDraft => ({
   institution: '',
   openingAmount: '0,00',
   openingDate: today,
-  inWealth: true,
 });
 
 export type AccountErrors = Partial<
   Record<'name' | 'openingAmount' | 'openingDate', string>
 >;
 
-const normalize = (value: string): string =>
-  value.trim().replace(/\./g, '').replace(',', '.');
+const normalize = normalizeMoney;
 
 const validAmount = (value: string): boolean =>
   /^\d+(\.\d{1,2})?$/.test(normalize(value));

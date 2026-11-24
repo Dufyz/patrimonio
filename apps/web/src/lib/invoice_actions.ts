@@ -1,5 +1,6 @@
 import type { CardItemRequest } from '../api/invoice_write.js';
 import type { InvoiceLineResource } from '../api/invoice.js';
+import { normalizeMoney } from './money_mask.js';
 
 /** CRT-07 · O que a fatura aceita fazer com uma linha e como monta cada pedido. */
 export const CREDIT_SUBTYPES = [
@@ -56,7 +57,7 @@ export type ItemDraft = {
 
 export type ItemErrors = Partial<Record<'description' | 'amount' | 'categoryId', string>>;
 
-const normalize = (v: string): string => v.trim().replace(/\./g, '').replace(',', '.');
+const normalize = normalizeMoney;
 
 export const validateItem = (d: ItemDraft): ItemErrors => {
   const errors: ItemErrors = {};
