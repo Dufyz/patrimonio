@@ -6,13 +6,13 @@ import type { RedemptionBody } from '../api/caixinha.js';
 import { createTransaction } from '../api/entry.js';
 import { Money, MoneyChange } from '../components/number.js';
 import { Modal } from '../components/overlay.js';
-import { Button, Panel } from '../components/primitives.js';
+import { Button, Panel, Segmented } from '../components/primitives.js';
 import { SkeletonLines, SkeletonRegion } from '../components/skeleton.js';
 import { newAttemptKey, todayDateOnly } from '../lib/entry.js';
 import { parseAmountInput } from '../lib/positions.js';
 import { formatDate } from '../lib/overview.js';
 import type { Resource } from '../lib/use_resource.js';
-import { Field, Input, MoneyInput } from './entry/fields.js';
+import { Field, Input, MoneyInput, Toggle } from './entry/fields.js';
 
 /**
  * A caixinha na página do ativo (prancha 20).
@@ -424,7 +424,13 @@ const RedeemDialog = ({
   readonly onClose: () => void;
   readonly onSaved: () => void;
 }): React.ReactElement => {
+  // Como o banco mostra: o que cai na conta (o "valor solicitado") ou o bruto.
+  const [mode, setMode] = useState<'liquido' | 'bruto'>('liquido');
   const [amount, setAmount] = useState('');
+  // IR e IOF do comprovante, no lugar da estimativa do app.
+  const [receipt, setReceipt] = useState(false);
+  const [tax, setTax] = useState('');
+  const [iof, setIof] = useState('');
   const [date, setDate] = useState(() => todayDateOnly());
   const [attempted, setAttempted] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -440,8 +446,17 @@ const RedeemDialog = ({
   >({ kind: 'idle' });
 
   const parsed = parseAmountInput(amount);
+  const taxParsed = parseAmountInput(tax);
+  const iofParsed = parseAmountInput(iof);
+  const receiptReady = receipt && taxParsed !== null && iofParsed !== null;
   const body: RedemptionBody | null =
-    parsed !== null && Number(parsed) > 0 ? { trade_date: date, amount: parsed } : null;
+    parsed !== null && Number(parsed) > 0 && (!receipt || receiptReady)
+      ? {
+          trade_date: date,
+          ...(mode === 'bruto' ? { amount: parsed } : { net_amount: parsed }),
+          ...(receiptReady ? { tax_due: taxParsed, iof_due: iofParsed } : {}),
+        }
+      : null;
   const bodyKey = body === null ? null : JSON.stringify(body);
 
   // A prévia acompanha o que foi digitado: quais lotes saem e quanto cai na conta.
@@ -477,6 +492,19 @@ const RedeemDialog = ({
       : insufficient
         ? 'Maior do que a caixinha tem disponível.'
         : undefined;
+  const receiptError = (value: string | null): string | undefined =>
+    receipt && value === null
+      ? 'Informe como no comprovante (0,00 se não houve).'
+      : undefined;
+
+  /** Liga os impostos do comprovante já com a estimativa, para corrigir só o que difere. */
+  const toggleReceipt = (on: boolean): void => {
+    setReceipt(on);
+    if (on && plan.kind === 'ready' && !plan.value.insufficient) {
+      setTax((plan.value.estimated_tax_due ?? plan.value.tax_due).replace('.', ','));
+      setIof((plan.value.estimated_iof_due ?? plan.value.iof_due).replace('.', ','));
+    }
+  };
 
   const submit = (): void => {
     setAttempted(true);
@@ -514,9 +542,18 @@ const RedeemDialog = ({
       }
     >
       <div className="flex flex-col gap-4">
+        <Segmented
+          label="Informar o resgate por"
+          value={mode}
+          onChange={setMode}
+          options={[
+            { value: 'liquido', label: 'Valor que cai na conta' },
+            { value: 'bruto', label: 'Valor bruto' },
+          ]}
+        />
         <div className="grid gap-3 sm:grid-cols-2">
           <Field
-            label="Valor bruto"
+            label={mode === 'liquido' ? 'Cai na conta' : 'Valor bruto'}
             error={attempted || insufficient ? amountError : undefined}
             hint={
               available === null ? undefined : (
@@ -552,10 +589,44 @@ const RedeemDialog = ({
           </Field>
         </div>
 
+        <Toggle
+          label="Usar IR e IOF do comprovante"
+          checked={receipt}
+          onChange={toggleReceipt}
+        />
+        {receipt ? (
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="IR" error={attempted ? receiptError(taxParsed) : undefined}>
+              {(control) => (
+                <MoneyInput
+                  {...control}
+                  invalid={control['aria-invalid']}
+                  value={tax}
+                  placeholder="0,00"
+                  onChange={(event) => setTax(event.target.value)}
+                />
+              )}
+            </Field>
+            <Field label="IOF" error={attempted ? receiptError(iofParsed) : undefined}>
+              {(control) => (
+                <MoneyInput
+                  {...control}
+                  invalid={control['aria-invalid']}
+                  value={iof}
+                  placeholder="0,00"
+                  onChange={(event) => setIof(event.target.value)}
+                />
+              )}
+            </Field>
+          </div>
+        ) : null}
+
         <div aria-live="polite" className="rounded-panel border border-line bg-panel-2">
           {plan.kind === 'idle' ? (
             <p className="px-4 py-3 text-[0.8125rem] text-ink-3">
-              Informe o valor para ver quais lotes serão consumidos e quanto cai na conta.
+              {mode === 'liquido'
+                ? 'Informe quanto cai na conta para ver quanto sai da caixinha e quais lotes são consumidos.'
+                : 'Informe o valor para ver quais lotes serão consumidos e quanto cai na conta.'}
             </p>
           ) : plan.kind === 'error' ? (
             <p role="alert" className="px-4 py-3 text-[0.8125rem] text-negative">
@@ -608,7 +679,9 @@ const RedeemDialog = ({
               </tbody>
               <tfoot>
                 <tr className="border-t border-line font-semibold">
-                  <td className="px-4 py-2">Cai na conta</td>
+                  <td className="px-4 py-2">
+                    {plan.value.informed_taxes === true ? 'Comprovante' : 'Total'}
+                  </td>
                   <td className="px-3 py-2 text-right">
                     <Money value={plan.value.gross_value} />
                   </td>
@@ -625,6 +698,22 @@ const RedeemDialog = ({
               </tfoot>
             </table>
           )}
+          {plan.kind === 'ready' && !plan.value.insufficient ? (
+            <p className="border-t border-line px-4 py-2.5 text-[0.8125rem] text-ink-2">
+              Sai da caixinha <Money value={plan.value.gross_value} /> e cai na conta{' '}
+              <Money value={plan.value.net_value} />.{' '}
+              {plan.value.informed_taxes === true ? (
+                <>
+                  IR e IOF do comprovante; o app estimava IR{' '}
+                  <Money value={plan.value.estimated_tax_due ?? plan.value.tax_due} /> e
+                  IOF <Money value={plan.value.estimated_iof_due ?? plan.value.iof_due} />{' '}
+                  (os valores por lote são a estimativa).
+                </>
+              ) : (
+                'IR e IOF estimados pelo app. Se o comprovante do banco trouxer outros valores, use os dele.'
+              )}
+            </p>
+          ) : null}
         </div>
 
         {error === null ? null : (

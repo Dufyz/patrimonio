@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { LedgerEntry } from '../average_price/ledger.js';
 import { applyLedger } from '../average_price/ledger.js';
-import { lotsFromLedger, planRedemption, valueLots } from './lots.js';
+import { lotsFromLedger, planRedemption, planRedemptionFor, valueLots } from './lots.js';
 
 const buy = (id: string, trade_date: string, amount: string): LedgerEntry => ({
   id,
@@ -269,6 +269,77 @@ describe('planejar resgate da caixinha', () => {
     const sale = applyLedger(book).realized[0];
 
     expect(sale?.proceeds).toBe(plan.net_value);
+  });
+
+  it('pelo líquido: o menor bruto cujo líquido chega ao pedido', () => {
+    const plan = planRedemptionFor({ ...base, request: { net_amount: '519.37' } });
+
+    expect(plan.gross_value).toBe('525.00');
+    expect(plan.net_value).toBe('519.37');
+    expect(plan.informed_taxes).toBe(false);
+    // Um centavo a menos no bruto não chega ao líquido pedido.
+    expect(planRedemption({ ...base, amount: '524.99' }).net_value).not.toBe('519.37');
+  });
+
+  it('com o comprovante: bruto = líquido + IR + IOF, e os impostos são os informados', () => {
+    const plan = planRedemptionFor({
+      ...base,
+      request: { net_amount: '500.00', tax_due: '2.10', iof_due: '0.00' },
+    });
+
+    expect(plan.gross_value).toBe('502.10');
+    expect(plan.tax_due).toBe('2.10');
+    expect(plan.iof_due).toBe('0.00');
+    expect(plan.deductions).toBe('2.10');
+    expect(plan.net_value).toBe('500.00');
+    expect(plan.informed_taxes).toBe(true);
+    // A estimativa do app continua visível como sugestão.
+    expect(plan.estimated_tax_due).toBe(
+      planRedemption({ ...base, amount: '502.10' }).tax_due,
+    );
+    // O preço unitário reproduz o bruto, e o principal sai pela regra.
+    expect(plan.slices[0]?.lot_id).toBe('a1');
+  });
+
+  it('pelo bruto com o comprovante: o líquido é o bruto menos os impostos informados', () => {
+    const plan = planRedemptionFor({
+      ...base,
+      request: { amount: '525.00', tax_due: '4.00', iof_due: '0.50' },
+    });
+
+    expect(plan.net_value).toBe('520.50');
+    expect(plan.deductions).toBe('4.50');
+  });
+
+  it('líquido maior do que a caixinha rende é insuficiente', () => {
+    const plan = planRedemptionFor({ ...base, request: { net_amount: '999999.00' } });
+
+    expect(plan.insufficient).toBe(true);
+  });
+
+  it('mais novo sem IOF primeiro: pula o lote que ainda paga IOF', () => {
+    // Em 2024-03-20 o lote de 01/03 tem 19 dias (paga IOF); o de 01/02 é o mais novo sem IOF.
+    const plan = planRedemption({
+      ...base,
+      rule: 'newest_without_iof',
+      redemption_date: '2024-03-20',
+      amount: '100.00',
+    });
+
+    expect(plan.slices[0]?.lot_id).toBe('a2');
+    expect(plan.slices[0]?.iof_due).toBe('0.00');
+  });
+
+  it('mais novo sem IOF primeiro: os que pagam IOF ficam por último', () => {
+    const book = [...entries, sell('s1', '2024-03-20', '1600')];
+    const lots = lotsFromLedger(book, 'newest_without_iof');
+
+    // a2 (mais novo sem IOF) e a1 saem inteiros; o de março, com IOF, por último.
+    expect(lots.map((lot) => [lot.id, lot.remaining])).toEqual([
+      ['a1', '0.00000000'],
+      ['a2', '0.00000000'],
+      ['a3', '100.00000000'],
+    ]);
   });
 
   it('com o mais novo primeiro o lote de março sai antes', () => {

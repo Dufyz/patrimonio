@@ -1,8 +1,13 @@
-import { curveValue, lotsFromLedger, planRedemption, valueLots } from '@patrimonio/calc';
+import {
+  curveValue,
+  lotsFromLedger,
+  planRedemptionFor,
+  valueLots,
+} from '@patrimonio/calc';
 import type {
   Lot,
   LotsValuation,
-  RedemptionPlan,
+  RedemptionPlanWithReceipt,
   RedemptionRule,
 } from '@patrimonio/calc';
 import { indexForIndexer } from '@patrimonio/domain';
@@ -193,8 +198,13 @@ export type CaixinhaRedemptionInput = {
   readonly portfolio_id: string;
   readonly asset_id: string;
   readonly trade_date: DateOnly;
-  /** Valor bruto a resgatar, antes do IR. */
-  readonly amount: string;
+  /** Bruto a resgatar, antes dos impostos. Ou ele, ou `net_amount`. */
+  readonly amount?: string | undefined;
+  /** O que cai na conta: o "valor solicitado" do comprovante do banco. */
+  readonly net_amount?: string | undefined;
+  /** IR e IOF do comprovante; informados os dois, valem no lugar da estimativa. */
+  readonly tax_due?: string | undefined;
+  readonly iof_due?: string | undefined;
   readonly idempotency_key?: string | undefined;
 };
 
@@ -202,7 +212,7 @@ export type CaixinhaRedemptionPreview = {
   /** A instituição da caixinha: o emissor do ativo. */
   readonly institution_id: string;
   readonly rule: RedemptionRule;
-  readonly plan: RedemptionPlan;
+  readonly plan: RedemptionPlanWithReceipt;
   readonly incomplete: boolean;
 };
 
@@ -217,15 +227,26 @@ const planFor = async (
   });
   if (state.isFailure()) return state;
 
-  const plan = planRedemption({
+  const plan = planRedemptionFor({
     lots: state.value.lots,
-    amount: input.amount,
+    request: {
+      amount: input.amount,
+      net_amount: input.net_amount,
+      tax_due: input.tax_due,
+      iof_due: input.iof_due,
+    },
     rule: state.value.rule,
     redemption_date: input.trade_date,
     factors: state.value.factors,
     tax_regime: state.value.asset.tax_regime ?? 'regressive',
     matured_only: state.value.asset.liquidity === 'at_maturity',
   });
+
+  if (!plan.insufficient && Number(plan.net_value) <= 0) {
+    return failure(
+      new BadRequestError('IR e IOF não podem ser maiores do que o valor resgatado'),
+    );
+  }
 
   const institution = state.value.asset.issuer_id;
   if (institution === null) {
@@ -289,7 +310,7 @@ export const redeemCaixinha = (deps: CaixinhaDeps) =>
           return failure(
             new BadRequestError(
               `A caixinha tem ${plan.available_gross} disponíveis em ${input.trade_date}: ` +
-                `não dá para resgatar ${input.amount}`,
+                `não dá para resgatar ${input.amount ?? `${input.net_amount ?? '0'} líquidos`}`,
             ),
           );
         }

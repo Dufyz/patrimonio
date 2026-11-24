@@ -26,9 +26,14 @@ export const fetchCaixinha = (
     signal === undefined ? {} : { signal },
   );
 
+/** O resgate pelo bruto (`amount`) ou pelo que cai na conta (`net_amount`). */
 export type RedemptionBody = {
   readonly trade_date: string;
-  readonly amount: string;
+  readonly amount?: string;
+  readonly net_amount?: string;
+  /** IR e IOF do comprovante: os dois, ou nenhum. */
+  readonly tax_due?: string;
+  readonly iof_due?: string;
 };
 
 export const previewCaixinhaRedemption = (

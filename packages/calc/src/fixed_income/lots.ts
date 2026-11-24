@@ -401,3 +401,92 @@ export const planRedemption = (input: {
     available_gross: money(available),
   };
 };
+
+/** O que a pessoa informa no resgate: o bruto, ou o que caiu na conta. */
+export type RedemptionRequest = {
+  /** Bruto: o que sai da caixinha, antes dos impostos. */
+  readonly amount?: string | undefined;
+  /** Líquido: o que cai na conta (o "valor solicitado" do banco). */
+  readonly net_amount?: string | undefined;
+  /** IR e IOF do comprovante. Informados os dois, valem no lugar da estimativa. */
+  readonly tax_due?: string | undefined;
+  readonly iof_due?: string | undefined;
+};
+
+export type RedemptionPlanWithReceipt = RedemptionPlan & {
+  /** O IR e o IOF que o app estima para o resgate (a sugestão da prévia). */
+  readonly estimated_tax_due: string;
+  readonly estimated_iof_due: string;
+  /** IR e IOF vieram do comprovante, não da estimativa. */
+  readonly informed_taxes: boolean;
+};
+
+/**
+ * O resgate como o banco o mostra. Pelo bruto, é `planRedemption`. Pelo líquido
+ * ("quero receber 3.500"): com IR e IOF do comprovante, o bruto é líquido + IR +
+ * IOF, exato; sem eles, é o menor bruto (em centavos) cujo líquido estimado chega
+ * ao pedido — o banco arredonda para cima, e o líquido pode ter centavos a mais.
+ * Os lotes são sempre consumidos pela regra da caixinha; com o comprovante, os
+ * impostos gravados são os dele, porque a estimativa do app pode não bater com o
+ * banco.
+ */
+export const planRedemptionFor = (
+  input: Omit<Parameters<typeof planRedemption>[0], 'amount'> & {
+    readonly request: RedemptionRequest;
+  },
+): RedemptionPlanWithReceipt => {
+  const { request, ...rest } = input;
+  const informed = request.tax_due !== undefined && request.iof_due !== undefined;
+  const tax = new Decimal(request.tax_due ?? '0').toDecimalPlaces(MONEY_DP);
+  const iof = new Decimal(request.iof_due ?? '0').toDecimalPlaces(MONEY_DP);
+  const plan = (gross: Decimal): RedemptionPlan =>
+    planRedemption({ ...rest, amount: gross.toFixed(MONEY_DP) });
+
+  let gross: Decimal;
+  if (request.amount !== undefined) {
+    gross = new Decimal(request.amount).toDecimalPlaces(MONEY_DP);
+  } else {
+    const net = new Decimal(request.net_amount ?? '0').toDecimalPlaces(MONEY_DP);
+    if (informed) {
+      gross = net.plus(tax).plus(iof);
+    } else {
+      // O líquido cresce com o bruto: busca binária em centavos.
+      const available = new Decimal(plan(new Decimal('1e15')).available_gross);
+      if (
+        net.lessThanOrEqualTo(0) ||
+        new Decimal(plan(available).net_value).lessThan(net)
+      ) {
+        gross = available.plus('0.01');
+      } else {
+        let lo = net.times(100).floor();
+        let hi = available.times(100).floor();
+        while (lo.lessThan(hi)) {
+          const mid = lo.plus(hi).dividedToIntegerBy(2);
+          if (new Decimal(plan(mid.dividedBy(100)).net_value).greaterThanOrEqualTo(net))
+            hi = mid;
+          else lo = mid.plus(1);
+        }
+        gross = lo.dividedBy(100);
+      }
+    }
+  }
+
+  const base = plan(gross);
+  const estimated = {
+    estimated_tax_due: base.tax_due,
+    estimated_iof_due: base.iof_due,
+  };
+  if (!informed || base.insufficient) {
+    return { ...base, ...estimated, informed_taxes: false };
+  }
+  const deductions = tax.plus(iof);
+  return {
+    ...base,
+    ...estimated,
+    tax_due: money(tax),
+    iof_due: money(iof),
+    deductions: money(deductions),
+    net_value: money(new Decimal(base.gross_value).minus(deductions)),
+    informed_taxes: true,
+  };
+};

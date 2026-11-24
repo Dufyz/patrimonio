@@ -346,6 +346,9 @@ export const createAssetController = (deps: AssetDeps): AssetController => ({
       asset_id: String(request.params['asset_id']),
       trade_date: body.trade_date,
       amount: body.amount,
+      net_amount: body.net_amount,
+      tax_due: body.tax_due,
+      iof_due: body.iof_due,
     });
 
     if (result.isFailure()) {
@@ -362,6 +365,9 @@ export const createAssetController = (deps: AssetDeps): AssetController => ({
       iof_due: plan.iof_due,
       tax_due: plan.tax_due,
       net_value: plan.net_value,
+      estimated_tax_due: plan.estimated_tax_due,
+      estimated_iof_due: plan.estimated_iof_due,
+      informed_taxes: plan.informed_taxes,
       insufficient: plan.insufficient,
       available_gross: plan.available_gross,
       incomplete,
@@ -377,6 +383,9 @@ export const createAssetController = (deps: AssetDeps): AssetController => ({
       asset_id: String(request.params['asset_id']),
       trade_date: body.trade_date,
       amount: body.amount,
+      net_amount: body.net_amount,
+      tax_due: body.tax_due,
+      iof_due: body.iof_due,
       ...(key === undefined ? {} : { idempotency_key: key }),
     });
 
@@ -399,6 +408,9 @@ export const createAssetController = (deps: AssetDeps): AssetController => ({
               iof_due: redemption.plan.iof_due,
               tax_due: redemption.plan.tax_due,
               net_value: redemption.plan.net_value,
+              estimated_tax_due: redemption.plan.estimated_tax_due,
+              estimated_iof_due: redemption.plan.estimated_iof_due,
+              informed_taxes: redemption.plan.informed_taxes,
               insufficient: false,
               available_gross: redemption.plan.available_gross,
               incomplete: redemption.incomplete,
