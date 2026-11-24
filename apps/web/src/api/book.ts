@@ -175,7 +175,7 @@ export const moveEntryInvoice = (id: string, invoiceMonth: string): Promise<unkn
     body: JSON.stringify({ invoice_month: invoiceMonth }),
   });
 
-/** LAN-07 · Estornar: um crédito `estorno` na fatura do cartão, ligado ao lançamento. */
+/** LAN-07 · Estornar: um crédito `estorno` na fatura do cartão, ligado à movimentação. */
 export const reverseCardEntry = (
   cardId: string,
   body: {

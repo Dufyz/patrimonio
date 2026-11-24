@@ -338,7 +338,7 @@ export const Modal = ({
 
   /**
    * CFG-07 · ⌘↵ (Ctrl+↵) aciona o botão principal do rodapé. Quem já trata a
-   * tecla (o lançamento tem o próprio ⌘↵) marca o evento, e aqui ele passa
+   * tecla (a movimentação tem o próprio ⌘↵) marca o evento, e aqui ele passa
    * direto; o modal destrutivo nunca confirma por atalho, só por clique.
    */
   const confirmWithModifier = (event: React.KeyboardEvent<HTMLElement>): void => {
