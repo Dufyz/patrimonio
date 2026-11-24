@@ -71,7 +71,7 @@ export const assetPageIdentitySchema = z.object({
   liquidity_days: z.number().int().nullable(),
   tax_regime: taxRegimeSchema.nullable(),
   /** Preenchida só na caixinha: o ativo tem lotes e esta é a regra do resgate. */
-  redemption_rule: z.enum(['oldest_first', 'newest_first']).nullable(),
+  redemption_rule: z.enum(['oldest_first', 'newest_first', 'newest_without_iof']).nullable(),
   lot_term_months: z.number().int().nullable(),
 });
 

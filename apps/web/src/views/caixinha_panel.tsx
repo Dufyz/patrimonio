@@ -28,6 +28,7 @@ import { Field, Input, MoneyInput } from './entry/fields.js';
 const RULE_LABELS = {
   oldest_first: 'o lote mais antigo primeiro',
   newest_first: 'o lote mais novo primeiro',
+  newest_without_iof: 'o lote mais novo sem IOF primeiro',
 } as const;
 
 /** Soma meses a uma data, sem passar do fim do mês (31/01 + 1 mês = 28/02). */

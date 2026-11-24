@@ -145,7 +145,7 @@ export type FixedIncomeBody = {
   readonly liquidity: 'daily' | 'at_maturity' | 'd_plus_n';
   readonly liquidity_days?: number;
   /** Presente só na caixinha: cada aporte é um lote e a regra diz qual sai primeiro. */
-  readonly redemption_rule?: 'oldest_first' | 'newest_first';
+  readonly redemption_rule?: 'oldest_first' | 'newest_first' | 'newest_without_iof';
   /** Caixinha cujos lotes vencem: meses entre o aporte e o vencimento do lote. */
   readonly lot_term_months?: number;
   readonly tax_regime: 'regressive' | 'exempt';

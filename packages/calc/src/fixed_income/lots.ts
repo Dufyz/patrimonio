@@ -2,8 +2,8 @@ import { Decimal } from 'decimal.js';
 
 import type { LedgerEntry } from '../average_price/ledger.js';
 import { sortEntries } from '../average_price/ledger.js';
-import { addMonths } from '../support/dates.js';
-import { redemption } from './regressive.js';
+import { addMonths, calendarDaysBetween } from '../support/dates.js';
+import { iofRate, redemption } from './regressive.js';
 import type { FixedIncomeTaxRegime } from './regressive.js';
 
 /**
@@ -23,7 +23,11 @@ import type { FixedIncomeTaxRegime } from './regressive.js';
  * Os lotes não são gravados: saem do livro. Reaplicar a mesma sequência dá os
  * mesmos lotes, o que mantém o livro como única fonte da verdade.
  */
-export const REDEMPTION_RULES = ['oldest_first', 'newest_first'] as const;
+export const REDEMPTION_RULES = [
+  'oldest_first',
+  'newest_first',
+  'newest_without_iof',
+] as const;
 
 export type RedemptionRule = (typeof REDEMPTION_RULES)[number];
 
@@ -48,20 +52,36 @@ const MONEY_DP = 2;
 
 const zero = new Decimal(0);
 
-const byRule = (rule: RedemptionRule) => (left: Lot, right: Lot) => {
-  const order =
-    left.trade_date === right.trade_date
-      ? left.id < right.id
-        ? -1
-        : left.id > right.id
-          ? 1
-          : 0
-      : left.trade_date < right.trade_date
-        ? -1
-        : 1;
+/** O lote ainda paga IOF na data: menos de 30 dias corridos desde a aplicação. */
+const paysIof = (lot: Pick<Lot, 'trade_date'>, on: string): boolean =>
+  iofRate(calendarDaysBetween(lot.trade_date, on)) !== '0';
 
-  return rule === 'oldest_first' ? order : -order;
-};
+/**
+ * A ordem de consumo dos lotes num resgate em `on`. `newest_without_iof` é a do
+ * Itaú: os lotes que já não pagam IOF, do mais novo para o mais antigo (o de menor
+ * rendimento sai primeiro, e com ele o menor IR); os que ainda pagam IOF ficam por
+ * último, do mais antigo (o IOF menor) para o mais novo.
+ */
+const byRule =
+  (rule: RedemptionRule, on: string) =>
+  (left: Pick<Lot, 'id' | 'trade_date'>, right: Pick<Lot, 'id' | 'trade_date'>) => {
+    const order =
+      left.trade_date === right.trade_date
+        ? left.id < right.id
+          ? -1
+          : left.id > right.id
+            ? 1
+            : 0
+        : left.trade_date < right.trade_date
+          ? -1
+          : 1;
+
+    if (rule === 'oldest_first') return order;
+    if (rule === 'newest_first') return -order;
+    const leftIof = paysIof(left, on);
+    if (leftIof !== paysIof(right, on)) return leftIof ? 1 : -1;
+    return leftIof ? order : -order;
+  };
 
 /** Lote sem vencimento nunca está preso: resgata a qualquer dia. */
 const isMatured = (maturity: string | null, date: string): boolean =>
@@ -124,12 +144,7 @@ export const lotsFromLedger = (
       .filter(
         (lot) => !options.matured_only || isMatured(lot.maturity_date, entry.trade_date),
       )
-      .sort((left, right) =>
-        byRule(rule)(
-          { ...left, principal: '', remaining: '' },
-          { ...right, principal: '', remaining: '' },
-        ),
-      );
+      .sort(byRule(rule, entry.trade_date));
 
     for (const lot of open) {
       if (need.lessThanOrEqualTo(0)) break;
@@ -302,7 +317,7 @@ export const planRedemption = (input: {
         (input.matured_only !== true ||
           isMatured(lot.maturity_date, input.redemption_date)),
     )
-    .sort(byRule(input.rule));
+    .sort(byRule(input.rule, input.redemption_date));
 
   const available = open.reduce(
     (total, lot) => total.plus(grossOf(lot.remaining, input.factors.get(lot.id) ?? '1')),

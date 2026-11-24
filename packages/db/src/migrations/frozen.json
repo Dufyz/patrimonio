@@ -148,5 +148,7 @@
   "down/074_add_fin_recurring_transfer.sql": "65f193114fe9e57f477b24085aea4ebae6b69a7e6ab5461f039948f66916fa61",
   "up/074_add_fin_recurring_transfer.sql": "298d9ef6107c074919daad00eda2f43a58ca05af8cd492b8692cba7a136a18f1",
   "down/075_drop_fin_split.sql": "a694e9f62898080fd08d01e4dd3bcbb730f0980ddf6d796d08d3d1ea1b8688e2",
-  "up/075_drop_fin_split.sql": "552926b6ab3fce1b950d3f4b55ecc1f3f9bc74039d31d477e7280991bd57a805"
+  "up/075_drop_fin_split.sql": "552926b6ab3fce1b950d3f4b55ecc1f3f9bc74039d31d477e7280991bd57a805",
+  "down/076_add_redemption_rule_newest_without_iof.sql": "4d27a5d1c5e10a7c7e25bf125dc74f64c4893aeedfe922a0cf6d60ea4b19e422",
+  "up/076_add_redemption_rule_newest_without_iof.sql": "13dfc67ca280ae881e8970cdcaa0d1310cd7d5f736e1ac6cf58a49eb01c21e67"
 }

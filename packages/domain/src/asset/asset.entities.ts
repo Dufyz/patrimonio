@@ -15,7 +15,7 @@ export const INDEXERS = ['cdi_pct', 'ipca_plus', 'prefixed', 'selic_plus'] as co
 export const LIQUIDITY_KINDS = ['daily', 'at_maturity', 'd_plus_n'] as const;
 export const TAX_REGIMES = ['regressive', 'exempt'] as const;
 /** Qual lote da caixinha o resgate consome primeiro. */
-export const REDEMPTION_RULES = ['oldest_first', 'newest_first'] as const;
+export const REDEMPTION_RULES = ['oldest_first', 'newest_first', 'newest_without_iof'] as const;
 
 /**
  * O tipo do papel na B3. Não é derivável do ticker — `TAEE11` é unit e `KNRI11`
