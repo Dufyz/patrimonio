@@ -57,7 +57,7 @@ const previstoFor = (recurring: Recurring, month: IsoDate): Entry => {
 
 /**
  * Gera o previsto do mês corrente para cada recorrente ativo que ainda não tem
- * lançamento nele e, no modo automático, lança na data o que já venceu (RN-11).
+ * movimentação nele e, no modo automático, lança na data o que já venceu (RN-11).
  * Previsto manual vencido continua previsto (RN-13).
  */
 export const syncRecurring = (data: FinanceData, today: IsoDate): FinanceData => {

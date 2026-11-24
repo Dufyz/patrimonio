@@ -6,7 +6,7 @@ import { SEED_REFERENCE_DATE, seedData } from './seed.js';
 
 /**
  * QUA-001 e QUA-003 · Os cenários de consistência entre Geral e Finanças
- * (CG-02 a CG-04): o mesmo lançamento mexe nos mesmos números das duas áreas,
+ * (CG-02 a CG-04): o mesmo movimentação mexe nos mesmos números das duas áreas,
  * e cada efeito aparece onde deve e só onde deve.
  */
 const data = seedData();

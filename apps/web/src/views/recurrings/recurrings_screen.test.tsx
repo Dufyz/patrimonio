@@ -154,7 +154,9 @@ describe('Recorrentes (REC-01/02/03/05)', () => {
     await user.selectOptions(modal.getByLabelText('Tipo'), 'aporte');
     expect(modal.getByLabelText('Carteira')).toBeTruthy();
     expect(modal.queryByLabelText('Categoria')).toBeNull();
-    expect((modal.getByLabelText('Lançamento') as HTMLSelectElement).disabled).toBe(true);
+    expect((modal.getByLabelText('Movimentação') as HTMLSelectElement).disabled).toBe(
+      true,
+    );
   });
 });
 

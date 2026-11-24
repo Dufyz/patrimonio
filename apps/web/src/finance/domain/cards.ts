@@ -87,7 +87,7 @@ export type InvoiceBlock = 'compras' | 'parcelas' | 'creditos' | 'encargos';
 
 export type InvoiceLine = {
   readonly id: string;
-  /** `entry` vem de Lançamentos; `item` só existe na fatura (RN-46). */
+  /** `entry` vem de Movimentações; `item` só existe na fatura (RN-46). */
   readonly origin: 'entry' | 'item';
   readonly block: InvoiceBlock;
   /** Data exibida: a da compra original nas parcelas. */
@@ -101,7 +101,7 @@ export type InvoiceLine = {
   readonly forecast: boolean;
   /** Já existe um crédito que estorna esta linha. */
   readonly reversed: boolean;
-  /** Veio de Lançamentos ou do item: a fatura foi escolhida à mão. */
+  /** Veio de Movimentações ou do item: a fatura foi escolhida à mão. */
   readonly moved: boolean;
 };
 

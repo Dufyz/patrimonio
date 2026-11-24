@@ -46,7 +46,7 @@ describe('statement_view', () => {
     expect(newestFirst(lines).map((l) => l.id)).toEqual(['b', 'a']);
   });
 
-  it('tipo: lançamento vira receita ou despesa pelo sinal; o resto pela origem', () => {
+  it('tipo: movimentação vira receita ou despesa pelo sinal; o resto pela origem', () => {
     expect(typeLabel(line({ amount: '10.00' }))).toBe('Receita');
     expect(typeLabel(line({ amount: '-10.00' }))).toBe('Despesa');
     expect(typeLabel(line({ origin: 'aporte' }))).toBe('Aporte');

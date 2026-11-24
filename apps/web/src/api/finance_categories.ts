@@ -68,7 +68,7 @@ export const updateFinanceCategory = (
 export const deleteFinanceCategory = (id: string, key: string): Promise<unknown> =>
   write('DELETE', `/api/finance/categories/${id}`, key);
 
-/** Exclusão com destino: move lançamentos e recorrentes e remove, numa transação. */
+/** Exclusão com destino: move movimentações e recorrentes e remove, numa transação. */
 export const deleteFinanceCategoryMoving = (
   id: string,
   moveTo: string,

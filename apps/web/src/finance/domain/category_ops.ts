@@ -6,7 +6,7 @@ import type { Category, EntryKind, FinanceData } from './types.js';
  * FIN-102 · Criar, editar e excluir categoria.
  *
  * RN-60: nome, tipo e cor, com o nome único dentro do tipo. RN-61: excluir uma
- * categoria em uso exige escolher a que recebe os lançamentos. As funções são
+ * categoria em uso exige escolher a que recebe as movimentações. As funções são
  * puras — recebem os dados e devolvem os dados novos — para a store só gravar.
  */
 
@@ -39,16 +39,16 @@ export const validateCategory = (
   return {};
 };
 
-/** Quantos lançamentos usam a categoria, de qualquer situação e período. */
+/** Quantos movimentações usam a categoria, de qualquer situação e período. */
 export const categoryEntryCount = (data: FinanceData, id: string): number =>
   data.entries.filter((entry) => entry.categoryId === id).length;
 
-/** Lançamentos e recorrentes que usam a categoria (RN-61). */
+/** Movimentações e recorrentes que usam a categoria (RN-61). */
 export const categoryReferences = (data: FinanceData, id: string): number =>
   categoryEntryCount(data, id) +
   data.recurrings.filter((recurring) => recurring.categoryId === id).length;
 
-/** Mudar o tipo só é permitido para categoria sem lançamentos nem recorrentes. */
+/** Mudar o tipo só é permitido para categoria sem movimentações nem recorrentes. */
 export const canChangeKind = (data: FinanceData, id: string): boolean =>
   categoryReferences(data, id) === 0;
 
@@ -96,7 +96,7 @@ export const updateCategory = (
   };
 };
 
-/** As categorias que podem receber os lançamentos de `id`: mesmo tipo, outra categoria. */
+/** As categorias que podem receber as movimentações de `id`: mesmo tipo, outra categoria. */
 export const replacementOptions = (
   data: FinanceData,
   id: string,

@@ -78,7 +78,7 @@ export const NatureTag = ({
 );
 
 /**
- * O tipo de um lançamento previsto, só em contorno tracejado e na cor do que ele
+ * O tipo de uma movimentação prevista, só em contorno tracejado e na cor do que ele
  * faz com o dinheiro: aporte em azul, receita e provento em verde, despesa em
  * vermelho, pagamento de fatura em violeta. "Previsto" é o tracejado; o texto
  * diz o tipo, então a cor nunca é o único sinal.

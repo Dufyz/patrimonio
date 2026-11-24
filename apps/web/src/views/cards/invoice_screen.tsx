@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { Icon } from '../../components/icon.js';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 
-import { fetchAccountNames } from '../../api/book.js';
+import { fetchAccountNames, fetchBook } from '../../api/book.js';
+import type { EditableEntry } from '../../lib/ledger_entry_form.js';
 import { fetchInvoice } from '../../api/invoice.js';
 import type {
   InvoiceBlock,
@@ -26,26 +27,31 @@ import { InvoiceItemModal } from './invoice_item_modal.js';
 import { usePreferences } from '../../components/preferences.js';
 import { ScreenHeader } from '../../finance/components/screen_header.js';
 import { PanelError } from '../../finance/components/states.js';
-import { Panel } from '../../components/primitives.js';
+import { Button, Panel } from '../../components/primitives.js';
+import { FilterBar, ToolbarSearch } from '../../components/filter_bar.js';
 import {
-  FilterBar,
-  ToolbarIconButton,
-  ToolbarSearch,
-} from '../../components/filter_bar.js';
-import { FinTable, Th, THead } from '../../components/table_parts.js';
-import { StatStrip } from '../../finance/components/stat_strip.js';
+  FinTable,
+  SectionRow,
+  SummaryRow,
+  Th,
+  THead,
+} from '../../components/table_parts.js';
+import { StatusTag } from '../../finance/components/tags.js';
+import type { StatusKind } from '../../finance/components/tags.js';
 import { financeRoutes } from '../../finance/lib/routes.js';
 import { Arrow, LedgerKindTag } from '../ledger/ledger_parts.js';
-import { HeaderSelect } from './header_select.js';
 import { TableScreenSkeleton } from '../../finance/components/screen_skeletons.js';
 import { downloadCsv } from '../../finance/lib/csv.js';
 import { monthLabel } from '../../lib/cards_view.js';
 import { formatMoney } from '../../lib/format.js';
 import { Select } from '../entry/fields.js';
 import {
+  BLOCKS,
   exportInvoiceRows,
   filterInvoiceLines,
   LINE_TYPE_LABEL,
+  neighbours,
+  subtotal,
 } from '../../lib/invoice_view.js';
 
 /**
@@ -72,6 +78,9 @@ export const InvoiceScreen = (): React.ReactElement => {
   >(null);
   const [moveTo, setMoveTo] = useState('');
   const [entering, setEntering] = useState(false);
+  const [editing, setEditing] = useState<{ id: string; entry: EditableEntry } | null>(
+    null,
+  );
   const [paying, setPaying] = useState(false);
   const [cats, setCats] = useState<readonly string[]>([]);
   const [installment, setInstallment] = useState('');
@@ -176,14 +185,11 @@ export const InvoiceScreen = (): React.ReactElement => {
     .at(-1);
   const payer = accountName(card.pay_account_id);
   const bare = (value: string): string => formatMoney(value, { hidden, bare: true }).text;
-  const shownLines = [...visible]
-    .filter(
-      (l) =>
-        (cats.length === 0 || (l.category_id !== null && cats.includes(l.category_id))) &&
-        (installment === '' ||
-          (installment === 'parcelado') === (l.installment !== null)),
-    )
-    .reverse();
+  const shownLines = [...visible].filter(
+    (l) =>
+      (cats.length === 0 || (l.category_id !== null && cats.includes(l.category_id))) &&
+      (installment === '' || (installment === 'parcelado') === (l.installment !== null)),
+  );
   const sorted =
     sortValue === ''
       ? shownLines
@@ -193,224 +199,93 @@ export const InvoiceScreen = (): React.ReactElement => {
             : Number(a.amount) - Number(b.amount),
         );
   const payable = data.payable;
+  const nb = neighbours(data.months, month);
+  const filtered =
+    query !== '' || types.length > 0 || cats.length > 0 || installment !== '';
+  const statusKind = (status: string): StatusKind =>
+    status === 'aberta' || status === 'paga' || status === 'prevista'
+      ? status
+      : 'fechada';
+  const startEdit = (line: InvoiceLineResource): void => {
+    setActionError(null);
+    void fetchBook({ from: line.date, to: line.date, cartao: [card.id] })
+      .then((book) => {
+        const row = book.rows.find((r) => r.id === line.id);
+        if (row === undefined || row.entry === null) {
+          setActionError('Não foi possível abrir esta movimentação para edição.');
+          return;
+        }
+        setEditing({ id: row.id, entry: row.entry as unknown as EditableEntry });
+      })
+      .catch(() => setActionError('Não foi possível abrir esta movimentação.'));
+  };
   const entriesLink = financeRoutes.entries(`cartao=${encodeURIComponent(card.id)}`);
 
   return (
     <div className="flex flex-col gap-4">
       <ScreenHeader
         title={card.name}
-        subtitle={`Final ${card.last4} · paga com ${payer} · fatura de ${fullMonth(month)}`}
+        subtitle={`Final ${card.last4} · paga com ${payer} · limite ${money(data.limit.total)} · disponível ${money(data.limit.available)}`}
+        crumbs={[
+          { label: 'Cartões', to: financeRoutes.cards() },
+          { label: card.name, to: financeRoutes.card(card.id) },
+          { label: `Fatura de ${fullMonth(month)}` },
+        ]}
         primary={
           locked ? undefined : { label: 'Movimentação', onClick: () => setEntering(true) }
         }
-        extra={
-          <HeaderSelect
-            label="Fatura"
-            current={`${cap(fullMonth(month))} · ${statusWord(summary.status)}`}
-            selected={month}
-            footer="Uma fatura por vez. A escolha troca só esta tela."
-            options={data.invoices.map((i) => ({
-              id: i.month,
-              label: `${cap(fullMonth(i.month))} · ${statusWord(i.status)}`,
-              amount: money(i.total),
-            }))}
-            onSelect={goTo}
-          />
-        }
       />
-      <StatStrip
-        label="Resumo da fatura"
-        cells={[
-          {
-            id: 'fatura',
-            label: `Fatura de ${fullMonth(month)}`,
-            value: (
-              <span className={isPaid ? 'text-positive' : ''}>
-                {money(summary.total)}
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_17rem]">
+        <Panel className="overflow-visible">
+          <header className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3">
+            <div className="flex min-w-0 flex-wrap items-center gap-3">
+              <div className="flex items-center gap-1">
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Fatura anterior"
+                  disabled={nb.prev === null}
+                  onClick={() => nb.prev !== null && goTo(nb.prev)}
+                >
+                  <Icon name="chevron-left" />
+                </Button>
+                <h2 className="min-w-32 text-center text-panel-title font-semibold">
+                  {cap(fullMonth(month))} {month.slice(0, 4)}
+                </h2>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Próxima fatura"
+                  disabled={nb.next === null}
+                  onClick={() => nb.next !== null && goTo(nb.next)}
+                >
+                  <Icon name="chevron-right" />
+                </Button>
+              </div>
+              <StatusTag
+                status={statusKind(summary.status)}
+                label={statusWord(summary.status)}
+              />
+              <span className="text-xs text-ink-3">
+                {isPaid
+                  ? `paga em ${lastPayment === undefined ? '—' : dm(lastPayment)} com ${payer}`
+                  : `fecha em ${dm(summary.closing)} · vence ${dm(summary.due)}`}
+                {' · '}
+                {dm(data.period.from)} a {dm(data.period.to)}
               </span>
-            ),
-            caption: isPaid
-              ? `paga em ${lastPayment === undefined ? '—' : dm(lastPayment)} com ${payer}`
-              : summary.status === 'aberta'
-                ? `aberta · fecha em ${dm(summary.closing)} · vence ${dm(summary.due)}`
-                : `${statusWord(summary.status)} · vence ${dm(summary.due)}`,
-          },
-          ...(isPaid
-            ? [
-                {
-                  id: 'periodo',
-                  label: 'Período',
-                  value: `${dm(data.period.from)} – ${dm(data.period.to)}`,
-                  caption: `fechou em ${dm(summary.closing)} · venceu ${dm(summary.due)}`,
-                },
-              ]
-            : []),
-          {
-            id: 'compras',
-            label: 'Compras',
-            value: `${data.purchases.count} ${data.purchases.count === 1 ? 'movimentação' : 'movimentações'}`,
-            caption:
-              data.purchases.from === null || data.purchases.to === null
-                ? 'sem compras'
-                : `de ${dm(data.purchases.from)} a ${dm(data.purchases.to)}`,
-          },
-          {
-            id: 'categoria',
-            label: 'Maior categoria',
-            value: data.largest_category?.name ?? '—',
-            caption:
-              data.largest_category === null
-                ? 'sem compras'
-                : `${money(data.largest_category.amount)} · ${data.largest_category.percent}% da fatura`,
-          },
-          ...(isPaid
-            ? []
-            : [
-                {
-                  id: 'limite',
-                  label: 'Limite disponível',
-                  value: money(data.limit.available),
-                  caption: `de ${money(data.limit.total)} · ${data.limit.percent}% usado`,
-                },
-              ]),
-        ]}
-      />
-      {isPaid && data.payments.length > 0 ? (
-        <Panel
-          title="Pagamento da fatura"
-          action={
-            <span className="text-xs text-ink-3">movimentação ligada à fatura</span>
-          }
-        >
-          <FinTable caption="Pagamento da fatura">
-            <THead>
-              <Th>Dia</Th>
-              <Th>Descrição</Th>
-              <Th className="max-md:hidden">Tipo</Th>
-              <Th>Conta → Cartão</Th>
-              <Th>Situação</Th>
-              <Th align="right">Valor (R$)</Th>
-              <Th>
-                <span className="sr-only">Ações</span>
-              </Th>
-            </THead>
-            <tbody>
-              {data.payments.map((p) => (
-                <tr key={p.id} className="border-t border-line">
-                  <td className="tabular px-3 py-[var(--row-pad)] text-ink-2">
-                    {dm(p.date)}
-                  </td>
-                  <td className="px-3 py-[var(--row-pad)] font-medium">
-                    Pagamento da fatura {card.name} ({fullMonth(month).slice(0, 3)})
-                  </td>
-                  <td className="px-3 py-[var(--row-pad)] max-md:hidden">
-                    <LedgerKindTag kind="PAGAMENTO_FATURA" planned={false} />
-                  </td>
-                  <td className="px-3 py-[var(--row-pad)]">
-                    {accountName(p.account_id)}
-                    <Arrow />
-                    {card.name}
-                  </td>
-                  <td className="px-3 py-[var(--row-pad)] text-ink-2">Lançado</td>
-                  <td className="tabular px-3 py-[var(--row-pad)] text-right font-semibold">
-                    −{bare(p.amount)}
-                  </td>
-                  <td className="px-3 py-[var(--row-pad)] text-right">
-                    <button
-                      type="button"
-                      className="cursor-pointer text-xs text-negative underline"
-                      onClick={() => {
-                        setActionError(null);
-                        setDialog({ kind: 'pagamento', paymentId: p.id });
-                      }}
-                    >
-                      Excluir pagamento
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </FinTable>
-          <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-4 py-3 text-[0.8125rem] text-ink-3">
-            <span>
-              O pagamento sai de {payer} e zera a fatura. Não é despesa: as compras já
-              foram contadas.
-            </span>
-            <Link
-              to={financeRoutes.account(card.pay_account_id)}
-              className="text-accent hover:underline"
-            >
-              Ver no extrato da conta
-            </Link>
-          </footer>
-        </Panel>
-      ) : null}
-      <Panel className="overflow-visible">
-        <FilterBar
-          search={
-            <ToolbarSearch
-              value={query}
-              label="Buscar na fatura"
-              placeholder="Buscar na fatura"
-              onChange={(q) => set('q', q)}
-            />
-          }
-          fields={[
-            {
-              id: 'categoria',
-              label: 'Categoria',
-              icon: 'tag',
-              options: categoryList.map((c) => ({ id: c.id, label: c.name })),
-              selected: cats,
-              onChange: setCats,
-            },
-            {
-              id: 'parcelado',
-              label: 'Parcelado',
-              icon: 'card',
-              options: [
-                { id: 'parcelado', label: 'Parcelado' },
-                { id: 'avista', label: 'À vista' },
-              ],
-              selected: installment === '' ? [] : [installment],
-              onChange: (next) => setInstallment(next.at(-1) ?? ''),
-            },
-          ]}
-          extraCount={query === '' ? 0 : 1}
-          display={{
-            sortBy: {
-              label: 'Ordenar por',
-              value: sortValue,
-              options: [
-                { value: '', label: 'Padrão' },
-                { value: 'maior', label: 'Maior valor' },
-                { value: 'menor', label: 'Menor valor' },
-              ],
-              onChange: setSortValue,
-            },
-          }}
-          actions={
-            <>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
               {locked ? null : (
                 <>
-                  <button
-                    type="button"
-                    className="inline-flex h-[30px] cursor-pointer items-center rounded-control border border-line-2 bg-panel px-[11px] text-[0.78125rem] font-medium hover:bg-panel-2"
-                    onClick={() => setDialog({ kind: 'credito' })}
-                  >
+                  <Button onClick={() => setDialog({ kind: 'credito' })}>
                     Novo crédito
-                  </button>
-                  <button
-                    type="button"
-                    className="inline-flex h-[30px] cursor-pointer items-center rounded-control border border-line-2 bg-panel px-[11px] text-[0.78125rem] font-medium hover:bg-panel-2"
-                    onClick={() => setDialog({ kind: 'encargo' })}
-                  >
+                  </Button>
+                  <Button onClick={() => setDialog({ kind: 'encargo' })}>
                     Novo encargo
-                  </button>
+                  </Button>
                 </>
               )}
-              <ToolbarIconButton
-                label="Exportar"
+              <Button
                 icon="download"
                 onClick={() =>
                   downloadCsv(
@@ -418,265 +293,308 @@ export const InvoiceScreen = (): React.ReactElement => {
                     exportInvoiceRows(data.lines, categoryName),
                   )
                 }
+              >
+                Exportar
+              </Button>
+              {payable !== null && !isPaid ? (
+                <Button variant="primary" onClick={() => setPaying(true)}>
+                  Pagar fatura
+                </Button>
+              ) : null}
+            </div>
+          </header>
+          {isPaid && data.payments.length > 0 ? (
+            <div className="border-b border-line">
+              <FinTable caption="Pagamento da fatura">
+                <THead>
+                  <Th>Dia</Th>
+                  <Th>Descrição</Th>
+                  <Th className="max-md:hidden">Tipo</Th>
+                  <Th>Conta → Cartão</Th>
+                  <Th align="right">Valor (R$)</Th>
+                  <Th>
+                    <span className="sr-only">Ações</span>
+                  </Th>
+                </THead>
+                <tbody>
+                  {data.payments.map((p) => (
+                    <tr key={p.id} className="border-t border-line">
+                      <td className="tabular px-3 py-[var(--row-pad)] text-ink-2">
+                        {dm(p.date)}
+                      </td>
+                      <td className="px-3 py-[var(--row-pad)] font-medium">
+                        Pagamento da fatura {card.name} ({fullMonth(month).slice(0, 3)})
+                      </td>
+                      <td className="px-3 py-[var(--row-pad)] max-md:hidden">
+                        <LedgerKindTag kind="PAGAMENTO_FATURA" planned={false} />
+                      </td>
+                      <td className="px-3 py-[var(--row-pad)]">
+                        {accountName(p.account_id)}
+                        <Arrow />
+                        {card.name}
+                      </td>
+                      <td className="tabular px-3 py-[var(--row-pad)] text-right font-semibold">
+                        −{bare(p.amount)}
+                      </td>
+                      <td className="px-3 py-[var(--row-pad)] text-right">
+                        <button
+                          type="button"
+                          className="cursor-pointer text-xs text-negative underline"
+                          onClick={() => {
+                            setActionError(null);
+                            setDialog({ kind: 'pagamento', paymentId: p.id });
+                          }}
+                        >
+                          Excluir pagamento
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </FinTable>
+            </div>
+          ) : null}
+          <FilterBar
+            search={
+              <ToolbarSearch
+                value={query}
+                label="Buscar na fatura"
+                placeholder="Buscar na fatura"
+                onChange={(q) => set('q', q)}
               />
-            </>
-          }
-        />
-        {data.lines.length === 0 ? (
-          <p className="px-4 py-6 text-sm text-ink-3">
-            Esta fatura ainda não tem nenhuma movimentação.
-          </p>
-        ) : (
+            }
+            fields={[
+              {
+                id: 'tipo',
+                label: 'Tipo',
+                icon: 'tag',
+                options: BLOCKS.map((b) => ({ id: b.id, label: LINE_TYPE_LABEL[b.id] })),
+                selected: types,
+                onChange: (next) => set('tipo', next.join(',')),
+              },
+              {
+                id: 'categoria',
+                label: 'Categoria',
+                icon: 'tag',
+                options: categoryList.map((c) => ({ id: c.id, label: c.name })),
+                selected: cats,
+                onChange: setCats,
+              },
+              {
+                id: 'parcelado',
+                label: 'Parcelado',
+                icon: 'card',
+                options: [
+                  { id: 'parcelado', label: 'Parcelado' },
+                  { id: 'avista', label: 'À vista' },
+                ],
+                selected: installment === '' ? [] : [installment],
+                onChange: (next) => setInstallment(next.at(-1) ?? ''),
+              },
+            ]}
+            extraCount={query === '' ? 0 : 1}
+            display={{
+              sortBy: {
+                label: 'Ordenar por',
+                value: sortValue,
+                options: [
+                  { value: '', label: 'Data' },
+                  { value: 'maior', label: 'Maior valor' },
+                  { value: 'menor', label: 'Menor valor' },
+                ],
+                onChange: setSortValue,
+              },
+            }}
+          />
+          {actionError !== null && dialog === null ? (
+            <p role="alert" className="px-4 py-2 text-sm text-negative">
+              {actionError}
+            </p>
+          ) : null}
           <FinTable caption="Linhas da fatura">
             <THead>
               <Th>Dia</Th>
               <Th>Descrição</Th>
               <Th className="max-md:hidden">Categoria</Th>
               <Th align="right">Valor (R$)</Th>
-              <Th align="right">Fatura acumulada (R$)</Th>
               <Th>
                 <span className="sr-only">Ações</span>
               </Th>
             </THead>
             <tbody>
-              {sorted.map((l) => (
-                <tr key={l.id} className="border-t border-line">
-                  <td className="tabular px-3 py-[var(--row-pad)] text-ink-2">
-                    {dm(l.date)}
-                  </td>
-                  <td className="px-3 py-[var(--row-pad)] font-medium">
-                    {l.origin === 'entry' ? (
-                      <Link
-                        className="hover:underline"
-                        to={`/lancamentos?q=${encodeURIComponent(l.description)}`}
-                      >
-                        {l.description}
-                      </Link>
+              {BLOCKS.map((block) => {
+                const lines = sorted.filter((l) => l.block === block.id);
+                const total = data.totals[block.id];
+                return (
+                  <Fragment key={block.id}>
+                    <SectionRow
+                      colSpan={5}
+                      label={block.label}
+                      summary={`${lines.length} ${lines.length === 1 ? 'linha' : 'linhas'}`}
+                    />
+                    {lines.length === 0 ? (
+                      <tr className="border-t border-line">
+                        <td colSpan={5} className="px-3 py-[var(--row-pad)] text-ink-3">
+                          {block.empty}
+                        </td>
+                      </tr>
                     ) : (
-                      l.description
+                      lines.map((l) => (
+                        <tr key={l.id} className="border-t border-line">
+                          <td className="tabular px-3 py-[var(--row-pad)] text-ink-2">
+                            {dm(l.date)}
+                          </td>
+                          <td className="px-3 py-[var(--row-pad)] font-medium">
+                            {l.description}
+                            {l.installment !== null && (
+                              <span className="ml-1.5 rounded-[4px] bg-panel-2 px-1.5 py-0.5 text-xs font-normal text-ink-2">
+                                {l.installment.no}/{l.installment.total}
+                              </span>
+                            )}
+                            {l.forecast && (
+                              <span className="ml-1.5 text-xs font-normal text-ink-3 max-sm:hidden">
+                                prevista
+                              </span>
+                            )}
+                          </td>
+                          <td className="px-3 py-[var(--row-pad)] text-ink-2 max-md:hidden">
+                            {categoryName(l.category_id) || '—'}
+                          </td>
+                          <td className="tabular px-3 py-[var(--row-pad)] text-right font-medium">
+                            {l.block === 'creditos'
+                              ? `+${bare(l.amount)}`
+                              : `−${bare(l.amount)}`}
+                          </td>
+                          <td className="px-3 py-[var(--row-pad)] text-right">
+                            {!locked && (
+                              <Menu
+                                label={`Ações de ${l.description}`}
+                                items={[
+                                  {
+                                    id: 'editar',
+                                    label: 'Editar',
+                                    icon: <Icon name="pencil" />,
+                                    disabled: l.origin !== 'entry',
+                                    onSelect: () => startEdit(l),
+                                  },
+                                  {
+                                    id: 'estornar',
+                                    label: 'Estornar',
+                                    icon: <Icon name="undo" />,
+                                    disabled: !canReverse(l, summary.status),
+                                    onSelect: () =>
+                                      setDialog({ kind: 'credito', line: l }),
+                                  },
+                                  {
+                                    id: 'mover',
+                                    label: 'Mover de fatura',
+                                    icon: <Icon name="card" />,
+                                    onSelect: () => {
+                                      setMoveTo('');
+                                      setActionError(null);
+                                      setDialog({ kind: 'mover', line: l });
+                                    },
+                                  },
+                                  {
+                                    id: 'excluir',
+                                    label: 'Excluir',
+                                    icon: <Icon name="trash" />,
+                                    destructive: true,
+                                    onSelect: () => {
+                                      setActionError(null);
+                                      setDialog({ kind: 'excluir', line: l });
+                                    },
+                                  },
+                                ]}
+                              />
+                            )}
+                          </td>
+                        </tr>
+                      ))
                     )}
-                    {l.installment !== null && (
-                      <span className="ml-1.5 rounded-[4px] bg-panel-2 px-1.5 py-0.5 text-xs font-normal text-ink-2">
-                        {l.installment.no}/{l.installment.total}
-                      </span>
-                    )}
-                    {l.block === 'creditos' || l.block === 'encargos' ? (
-                      <span className="ml-1.5 rounded-[4px] bg-panel-2 px-1.5 py-0.5 text-xs font-normal text-ink-2">
-                        {l.block === 'creditos' ? 'crédito' : 'encargo'}
-                      </span>
-                    ) : null}
-                    {l.forecast && (
-                      <span className="ml-1.5 text-xs font-normal text-ink-3 max-sm:hidden">
-                        prevista
-                      </span>
-                    )}
-                  </td>
-                  <td className="px-3 py-[var(--row-pad)] text-ink-2 max-md:hidden">
-                    {categoryName(l.category_id) || '—'}
-                  </td>
-                  <td className="tabular px-3 py-[var(--row-pad)] text-right font-medium">
-                    {l.block === 'creditos' ? `+${bare(l.amount)}` : `−${bare(l.amount)}`}
-                  </td>
-                  <td className="tabular px-3 py-[var(--row-pad)] text-right font-semibold">
-                    {bare(l.accumulated)}
-                  </td>
-                  <td className="px-3 py-[var(--row-pad)] text-right">
-                    {!locked && (
-                      <Menu
-                        label={`Ações de ${l.description}`}
-                        items={[
-                          {
-                            id: 'estornar',
-                            label: 'Estornar',
-                            icon: <Icon name="undo" />,
-                            disabled: !canReverse(l, summary.status),
-                            onSelect: () => setDialog({ kind: 'credito', line: l }),
-                          },
-                          {
-                            id: 'mover',
-                            label: 'Mover de fatura',
-                            icon: <Icon name="card" />,
-                            onSelect: () => {
-                              setMoveTo('');
-                              setActionError(null);
-                              setDialog({ kind: 'mover', line: l });
-                            },
-                          },
-                          {
-                            id: 'excluir',
-                            label: 'Excluir',
-                            icon: <Icon name="trash" />,
-                            destructive: true,
-                            onSelect: () => {
-                              setActionError(null);
-                              setDialog({ kind: 'excluir', line: l });
-                            },
-                          },
-                        ]}
-                      />
-                    )}
-                  </td>
-                </tr>
-              ))}
+                    <SummaryRow>
+                      <td colSpan={3} className="px-3 py-[var(--row-pad)] text-left">
+                        Subtotal · {block.label.toLowerCase()}
+                      </td>
+                      <td className="tabular px-3 py-[var(--row-pad)] text-right">
+                        {block.id === 'creditos' ? '+' : '−'}
+                        {bare(total)}
+                      </td>
+                      <td />
+                    </SummaryRow>
+                  </Fragment>
+                );
+              })}
             </tbody>
             <tfoot>
-              <tr className="border-t border-line bg-panel-2 font-semibold">
-                <th
-                  scope="row"
-                  colSpan={4}
-                  className="px-3 py-[var(--row-pad)] text-left"
-                >
-                  Início da fatura · {dm(data.period.from)}
-                </th>
-                <td className="tabular px-3 py-[var(--row-pad)] text-right">
-                  {bare('0.00')}
-                </td>
-                <td />
-              </tr>
-            </tfoot>
-          </FinTable>
-        )}
-        <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-4 py-3 text-[0.8125rem] text-ink-3">
-          <span>
-            {isPaid
-              ? 'Fatura paga: as linhas não mudam mais, a menos que eu edite uma compra.'
-              : 'Cada compra é uma despesa na data em que foi feita. A fatura acumulada soma as compras até a linha.'}
-          </span>
-          <Link to={entriesLink} className="text-accent hover:underline">
-            Ver no livro com este cartão
-          </Link>
-        </footer>
-      </Panel>
-      {payable !== null && !isPaid ? (
-        <div className="grid gap-4 lg:grid-cols-2">
-          <Panel
-            title="Pagamento previsto"
-            hint={
-              <button
-                type="button"
-                className="cursor-pointer rounded-control bg-accent px-3 py-1.5 text-[0.8125rem] font-semibold text-accent-ink hover:opacity-90"
-                onClick={() => setPaying(true)}
-              >
-                Lançar pagamento
-              </button>
-            }
-            action={
-              <span className="text-xs text-ink-3">
-                fatura de {fullMonth(payable.summary.month)} ·{' '}
-                {statusWord(payable.summary.status)}
-              </span>
-            }
-          >
-            <FinTable caption="Efeito do pagamento">
-              <THead>
-                <Th>Contas e cartão</Th>
-                <Th align="right">Antes</Th>
-                <Th align="right">Depois</Th>
-              </THead>
-              <tbody>
-                {[
-                  [`Em contas em ${dm(payable.preview.due)}`, payable.preview.em_contas],
-                  [
-                    `Fatura de ${fullMonth(payable.summary.month)} do ${card.name}`,
-                    payable.preview.fatura,
-                  ],
-                  ['Total devido por cartões', payable.preview.total_devido],
-                  ['Despesas do mês', payable.preview.despesas_do_mes],
-                ].map(([label, pair]) => {
-                  const values = pair as { before: string; after: string };
-                  return (
-                    <tr key={label as string} className="border-t border-line">
-                      <td className="px-3 py-[var(--row-pad)]">{label as string}</td>
-                      <td className="tabular px-3 py-[var(--row-pad)] text-right text-ink-2">
-                        {bare(values.before)}
-                      </td>
-                      <td className="tabular px-3 py-[var(--row-pad)] text-right font-semibold">
-                        {bare(values.after)}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </FinTable>
-            <p className="border-t border-line px-4 py-3 text-[0.8125rem] text-ink-3">
-              Despesas do mês não muda: as compras já foram contadas quando aconteceram.
-            </p>
-          </Panel>
-          <Panel
-            title={`Fatura de ${fullMonth(payable.summary.month)}`}
-            hint={
-              payable.summary.month === month ? undefined : (
-                <Link
-                  to={financeRoutes.card(card.id, payable.summary.month)}
-                  className="text-[0.8125rem] text-accent hover:underline"
-                >
-                  Abrir
-                </Link>
-              )
-            }
-            action={
-              <span className="text-xs text-ink-3">
-                fechada em {dm(payable.summary.closing)} · vence {dm(payable.summary.due)}
-              </span>
-            }
-          >
-            <FinTable caption="Composição da fatura a pagar">
-              <THead>
-                <Th>Item</Th>
-                <Th align="right">Valor (R$)</Th>
-              </THead>
-              <tbody>
-                <tr className="border-t border-line">
-                  <td className="px-3 py-[var(--row-pad)]">
-                    Compras de {dm(payable.period.from)} a {dm(payable.period.to)} ·{' '}
-                    {payable.breakdown.compras.count} movimentações
-                  </td>
-                  <td className="tabular px-3 py-[var(--row-pad)] text-right">
-                    {bare(payable.breakdown.compras.amount)}
-                  </td>
-                </tr>
-                {payable.breakdown.parcelas.map((part) => (
-                  <tr
-                    key={`${part.description}:${part.no}`}
-                    className="border-t border-line"
+              {filtered && (
+                <SummaryRow>
+                  <th
+                    scope="row"
+                    colSpan={3}
+                    className="px-3 py-[var(--row-pad)] text-left"
                   >
-                    <td className="px-3 py-[var(--row-pad)]">
-                      Parcela do {part.description.toLowerCase()} · {part.no}/{part.total}
-                    </td>
-                    <td className="tabular px-3 py-[var(--row-pad)] text-right">
-                      {bare(part.amount)}
-                    </td>
-                  </tr>
-                ))}
-                <tr className="border-t border-line">
-                  <td className="px-3 py-[var(--row-pad)]">Estornos e créditos</td>
-                  <td className="tabular px-3 py-[var(--row-pad)] text-right text-ink-3">
-                    {bare(payable.breakdown.creditos)}
-                  </td>
-                </tr>
-                {payable.breakdown.encargos === '0.00' ? null : (
-                  <tr className="border-t border-line">
-                    <td className="px-3 py-[var(--row-pad)]">Encargos</td>
-                    <td className="tabular px-3 py-[var(--row-pad)] text-right">
-                      {bare(payable.breakdown.encargos)}
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-              <tfoot>
-                <tr className="border-t border-line font-semibold">
-                  <th scope="row" className="px-3 py-[var(--row-pad)] text-left">
-                    Total a pagar
+                    Subtotal filtrado
                   </th>
                   <td className="tabular px-3 py-[var(--row-pad)] text-right">
-                    {money(payable.breakdown.total)}
+                    {money(subtotal(sorted))}
                   </td>
-                </tr>
-              </tfoot>
-            </FinTable>
-          </Panel>
-        </div>
-      ) : null}
+                  <td />
+                </SummaryRow>
+              )}
+              <SummaryRow kind="total">
+                <th
+                  scope="row"
+                  colSpan={3}
+                  className="px-3 py-[var(--row-pad)] text-left"
+                >
+                  Total da fatura
+                </th>
+                <td className="tabular px-3 py-[var(--row-pad)] text-right">
+                  {money(data.totals.total)}
+                </td>
+                <td />
+              </SummaryRow>
+            </tfoot>
+          </FinTable>
+          <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-4 py-3 text-[0.8125rem] text-ink-3">
+            <span>
+              {isPaid
+                ? 'Fatura paga: as linhas não mudam mais.'
+                : 'Cada compra é uma despesa na data em que foi feita; o total da fatura soma os quatro blocos.'}
+            </span>
+            <Link to={entriesLink} className="text-accent hover:underline">
+              Ver em Movimentações com este cartão
+            </Link>
+          </footer>
+        </Panel>
+        <Panel
+          title="Faturas"
+          hint={<span className="text-xs text-ink-3">{card.name}</span>}
+        >
+          <ul>
+            {data.invoices.map((i) => (
+              <li key={i.month} className="border-t border-line first:border-t-0">
+                <Link
+                  to={financeRoutes.card(card.id, i.month)}
+                  aria-current={i.month === month ? 'page' : undefined}
+                  className={`flex items-center justify-between gap-3 px-4 py-2.5 text-[0.8125rem] hover:bg-panel-2 ${i.month === month ? 'bg-accent-soft font-semibold' : ''}`}
+                >
+                  <span className="flex flex-col">
+                    <span>
+                      {cap(fullMonth(i.month))} {i.month.slice(0, 4)}
+                    </span>
+                    <span className="text-xs font-normal text-ink-3">
+                      {statusWord(i.status)}
+                    </span>
+                  </span>
+                  <span className="tabular">{money(i.total)}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      </div>
       {paying && (
         <NewEntryModal
           today={data.as_of}
@@ -686,6 +604,16 @@ export const InvoiceScreen = (): React.ReactElement => {
           onSaved={() => setReload((n) => n + 1)}
           onClose={() => setPaying(false)}
           onConflict={() => setReload((n) => n + 1)}
+        />
+      )}
+      {editing !== null && (
+        <NewEntryModal
+          today={data.summary.closing}
+          accounts={[...names].map(([aid, name]) => ({ id: aid, name }))}
+          context={{ cardId: card.id }}
+          editing={editing}
+          onSaved={() => setReload((n) => n + 1)}
+          onClose={() => setEditing(null)}
         />
       )}
       {entering && (

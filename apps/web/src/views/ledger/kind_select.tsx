@@ -10,7 +10,7 @@ import type { ModalKind } from '../../lib/ledger_entry_form.js';
 import { KIND_LABEL, LedgerKindTag } from './ledger_parts.js';
 
 /**
- * O campo "Tipo" do modal de lançamento (prancha 07): a pastilha colorida do
+ * O campo "Tipo" do modal de movimentação (prancha 07): a pastilha colorida do
  * tipo dentro de um seletor, igual à etiqueta das linhas da lista.
  */
 export const KindSelect = ({

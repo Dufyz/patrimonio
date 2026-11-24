@@ -12,10 +12,6 @@ const DELETABLE: ReadonlySet<BookRowResource['kind']> = new Set([
   'RECEITA',
   'DESPESA',
   'TRANSFERENCIA',
-  'APORTE',
-  'RESGATE',
-  'PROVENTO',
-  'EVENTO',
 ]);
 
 export const canDelete = (row: BookRowResource): boolean => DELETABLE.has(row.kind);
@@ -28,11 +24,6 @@ export const deletePath = (row: BookRowResource): string | null => {
       return `/api/finance/entries/${row.id}`;
     case 'TRANSFERENCIA':
       return `/api/finance/transfers/${row.id}`;
-    case 'APORTE':
-    case 'RESGATE':
-    case 'PROVENTO':
-    case 'EVENTO':
-      return `/api/transactions/${row.id}`;
     case 'PAGAMENTO_FATURA':
       return null;
   }

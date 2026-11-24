@@ -12,7 +12,6 @@ import { NewEntryModal } from '../ledger/new_entry_modal.js';
 import { fetchAccountNames } from '../../api/book.js';
 import { fetchCategories } from '../../api/ledger_write.js';
 import { FlowPeriodControl } from '../../components/period_control.js';
-import { usePortfolios } from '../../components/portfolios_provider.js';
 import { Money } from '../../components/number.js';
 import { usePreferences } from '../../components/preferences.js';
 import { Panel } from '../../components/primitives.js';
@@ -54,7 +53,6 @@ type Row = {
   readonly planned: boolean;
   readonly from: string | null;
   readonly to: string | null;
-  readonly portfolio_id: string | null;
   readonly tags: readonly string[];
 };
 
@@ -63,9 +61,6 @@ const KIND_TO_LEDGER: Readonly<Record<string, BookRowResource['kind'] | null>> =
   despesa: 'DESPESA',
   transferencia: 'TRANSFERENCIA',
   fatura: 'PAGAMENTO_FATURA',
-  aporte: 'APORTE',
-  resgate: 'RESGATE',
-  provento: 'PROVENTO',
   ajuste: null,
 };
 
@@ -94,21 +89,14 @@ const plannedRow = (line: PlannedLineResource): Row => ({
   planned: true,
   from: line.from,
   to: line.to,
-  portfolio_id: line.portfolio_id,
   tags: [],
 });
 
-const toneOf = (kind: string): string =>
-  kind === 'receita' || kind === 'provento'
-    ? 'text-positive'
-    : kind === 'aporte'
-      ? 'text-accent'
-      : '';
+const toneOf = (kind: string): string => (kind === 'receita' ? 'text-positive' : '');
 
 export const AccountStatementScreen = (): React.ReactElement => {
   const { id = '' } = useParams();
   const { hidden } = usePreferences();
-  const { portfolios } = usePortfolios();
   const [params, setParams] = useSearchParams();
   const [data, setData] = useState<AccountStatementResource | null>(null);
   const [categories, setCategories] = useState<ReadonlyMap<string, string>>(new Map());
@@ -189,14 +177,10 @@ export const AccountStatementScreen = (): React.ReactElement => {
   const money = (value: string): string => formatMoney(value, { hidden }).text;
   const closes = statementCloses(data);
   const whole = isWholeMonth(range);
-  const portfolioName = (pid: string | null): string | null =>
-    pid === null ? null : (portfolios.find((p) => p.id === pid)?.name ?? null);
   const routeOf = (row: Row): React.ReactNode => {
-    const fromText = row.from ?? (row.kind === 'aporte' ? null : null);
-    const toText =
-      row.to === 'carteira' ? (portfolioName(row.portfolio_id) ?? row.to) : row.to;
-    const fromName =
-      fromText === 'carteira' ? (portfolioName(row.portfolio_id) ?? fromText) : fromText;
+    const fromText = row.from;
+    const toText = row.to;
+    const fromName = fromText;
     if (fromName !== null && toText !== null) {
       return (
         <>
@@ -223,7 +207,9 @@ export const AccountStatementScreen = (): React.ReactElement => {
     <div className="flex flex-col gap-4">
       <ScreenHeader
         title={data.account.name}
-        subtitle={`${data.account.role} · extrato · ${period}`}
+        subtitle={`${
+          data.account.role === '' ? 'Conta' : data.account.role
+        } · extrato · ${period}`}
         period={<FlowPeriodControl value={range} onChange={setPeriod} today={today} />}
         primary={{ label: 'Movimentação', onClick: () => setCreating(true) }}
       />

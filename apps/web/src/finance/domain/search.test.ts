@@ -11,7 +11,7 @@ describe('busca global (FIN-703)', () => {
     expect(find('  ')).toEqual([]);
   });
 
-  it('agrupa por Lançamentos, Contas, Cartões, Recorrentes e Categorias, nessa ordem', () => {
+  it('agrupa por Movimentações, Contas, Cartões, Recorrentes e Categorias, nessa ordem', () => {
     const groups = find('itaú');
     expect(groups.map((g) => g.title)).toEqual(['Contas', 'Cartões']);
     expect(groups[0]?.items.map((i) => i.label)).toContain('Itaú Corrente');
@@ -32,7 +32,7 @@ describe('busca global (FIN-703)', () => {
     expect(card?.items[0]?.to).toBe('/cartoes/nubank-master');
   });
 
-  it('o lançamento abre Lançamentos com a busca aplicada, sem o histórico', () => {
+  it('a movimentação abre Movimentações com a busca aplicada, sem o histórico', () => {
     const entries = find('spotify').find((g) => g.id === 'lancamentos');
     expect(entries?.items[0]?.to).toContain('/lancamentos?busca=Spotify');
     expect(find('histórico').find((g) => g.id === 'lancamentos')).toBeUndefined();
@@ -55,7 +55,7 @@ describe('busca por valor e destinos (NAV-09)', () => {
     expect(valueInCents('')).toBeNull();
   });
 
-  it('acha o lançamento pelo valor, com e sem formatação', () => {
+  it('acha a movimentação pelo valor, com e sem formatação', () => {
     const amount = Math.abs(
       data.entries.find((entry) => entry.historical !== true)?.cents ?? 0,
     );
@@ -69,7 +69,7 @@ describe('busca por valor e destinos (NAV-09)', () => {
     }
   });
 
-  it('a categoria abre Lançamentos agrupado por categoria', () => {
+  it('a categoria abre Movimentações agrupado por categoria', () => {
     const category = find('saúde').find((g) => g.id === 'categorias');
     expect(category?.items[0]?.to).toBe('/lancamentos?agrupar=categoria');
   });
@@ -81,7 +81,7 @@ describe('busca por valor e destinos (NAV-09)', () => {
     const items = financeSearchItems(data, 'a', SEED_REFERENCE_DATE);
     if ((group?.total ?? 0) > 5) {
       const all = items.find((item) => item.id.endsWith(':ver-todos'));
-      expect(all?.label).toMatch(/^Ver todos os \d+ lançamentos$/);
+      expect(all?.label).toMatch(/^Ver todas as \d+ movimentações$/);
       expect(all?.target).toEqual({
         kind: 'path',
         path: '/lancamentos?busca=a',

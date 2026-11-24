@@ -1,5 +1,5 @@
 /**
- * NAV-10 · Lançamento por texto na busca: `aporte 80 divo11 32,40`.
+ * NAV-10 · Movimentação por texto na busca: `aporte 80 divo11 32,40`.
  *
  * É uma função pura: o texto entra, os campos saem, e nada abre modal aqui. O
  * padrão é `tipo quantidade ativo [preço]`. O que não casa com ele — verbo

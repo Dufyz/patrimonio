@@ -64,7 +64,7 @@ describe('criar e editar', () => {
     expect(addCategory(data, { name: '', kind: 'despesa', color: 'olive' })).toBe(data);
   });
 
-  it('editar a cor mantém os lançamentos', () => {
+  it('editar a cor mantém as movimentações', () => {
     const next = updateCategory(data, 'moradia', {
       name: 'Moradia',
       kind: 'despesa',
@@ -74,7 +74,7 @@ describe('criar e editar', () => {
     expect(next.entries).toBe(data.entries);
   });
 
-  it('o tipo só muda sem lançamentos', () => {
+  it('o tipo só muda sem movimentações', () => {
     expect(canChangeKind(data, 'moradia')).toBe(false);
     const next = updateCategory(data, 'moradia', {
       name: 'Moradia',
@@ -113,7 +113,7 @@ describe('excluir (RN-61)', () => {
     expect(deleteCategory(data, 'moradia', 'salario')).toBe(data);
   });
 
-  it('move os lançamentos para o destino', () => {
+  it('move as movimentações para o destino', () => {
     const next = deleteCategory(data, 'moradia', 'saude');
     expect(next.categories.some((c) => c.id === 'moradia')).toBe(false);
     expect(next.entries.some((e) => e.categoryId === 'moradia')).toBe(false);

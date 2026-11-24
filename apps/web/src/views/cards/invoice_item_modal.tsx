@@ -12,7 +12,7 @@ import {
   validateItem,
 } from '../../lib/invoice_actions.js';
 import type { ItemDraft } from '../../lib/invoice_actions.js';
-import { Field, Input, Select } from '../entry/fields.js';
+import { Field, Input, MoneyInput, Select } from '../entry/fields.js';
 import { FormShell } from '../entry/form_shell.js';
 
 /**
@@ -122,10 +122,8 @@ export const InvoiceItemModal = ({
         </Field>
         <Field label="Valor" error={shown.amount}>
           {(p) => (
-            <Input
+            <MoneyInput
               {...p}
-              numeric
-              inputMode="decimal"
               invalid={p['aria-invalid']}
               value={draft.amount}
               onChange={(e) => set('amount', e.target.value)}

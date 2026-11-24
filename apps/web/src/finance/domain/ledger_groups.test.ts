@@ -34,7 +34,7 @@ describe('por tipo', () => {
     expect(groups.map((g) => g.title)).toEqual(['Receitas', 'Despesas']);
   });
 
-  it('receitas: 3 lançamentos e a soma das receitas', () => {
+  it('receitas: 3 movimentações e a soma das receitas', () => {
     expect(groups[0]?.entries).toHaveLength(3);
     expect(groups[0]?.summary).toEqual({ receitas: 1635000 });
   });
@@ -55,7 +55,7 @@ describe('por tipo', () => {
 describe('por categoria', () => {
   const groups = group('categoria');
 
-  it('despesas antes das receitas, só categorias com lançamentos', () => {
+  it('despesas antes das receitas, só categorias com movimentações', () => {
     const titles = groups.map((g) => g.title);
     expect(titles[0]).toBe('Moradia');
     expect(titles.indexOf('Reembolso')).toBeGreaterThan(titles.indexOf('Investimento'));

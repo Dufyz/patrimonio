@@ -12,8 +12,7 @@ import { PanelBoundary, PanelError, PanelLoading } from './states.js';
 
 /**
  * Receitas × despesas (prancha 1.2): uma barra de receita e uma de despesa por
- * mês, a linha tracejada dos aportes (despesa financeira) e o mês corrente em
- * contorno tracejado, com o que está previsto. Os valores vêm do livro do
+ * mês e o mês corrente em contorno tracejado, com o que está previsto. Os valores vêm do livro do
  * servidor; aqui só há geometria.
  */
 
@@ -46,10 +45,9 @@ const Chart = ({
       current,
       receitas: num(source.receitas),
       despesas: num(source.despesas),
-      aportes: num(source.aportes),
     };
   });
-  const max = Math.max(1, ...view.flatMap((p) => [p.receitas, p.despesas, p.aportes]));
+  const max = Math.max(1, ...view.flatMap((p) => [p.receitas, p.despesas]));
   const ticks = niceTicks(0, max * 1.05, 5);
   const top = Math.max(1, ticks.at(-1) ?? max);
   const y = (value: number): number => plotHeight - (value / top) * plotHeight;
@@ -60,7 +58,7 @@ const Chart = ({
     <div ref={container} className="px-5 pt-4 pb-4">
       <svg
         role="img"
-        aria-label="Receitas, despesas e aportes por mês; o mês corrente mostra o previsto"
+        aria-label="Receitas e despesas por mês; o mês corrente mostra o previsto"
         viewBox={`0 0 ${svgWidth} ${HEIGHT}`}
         className="block w-full overflow-visible"
         style={{ height: HEIGHT }}
@@ -123,24 +121,6 @@ const Chart = ({
               </g>
             );
           })}
-          <polyline
-            fill="none"
-            className="stroke-accent"
-            strokeWidth={1.5}
-            strokeDasharray="4 3"
-            points={view
-              .map((point, index) => `${index * slot + slot / 2},${y(point.aportes)}`)
-              .join(' ')}
-          />
-          {view.map((point, index) => (
-            <circle
-              key={point.month}
-              cx={index * slot + slot / 2}
-              cy={y(point.aportes)}
-              r={3}
-              className="fill-accent stroke-panel"
-            />
-          ))}
         </g>
       </svg>
       <p className="tabular mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-[0.8125rem] text-ink-2">
@@ -157,13 +137,6 @@ const Chart = ({
             className="inline-block size-2.5 rounded-xs bg-ink-3"
           />
           Despesas
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span
-            aria-hidden="true"
-            className="inline-block size-2 rounded-full bg-accent"
-          />
-          Aportes <span className="text-ink-3">(despesa financeira)</span>
         </span>
         <span className="text-ink-3">Barras tracejadas: mês corrente, previsto.</span>
       </p>
@@ -183,9 +156,7 @@ export const ReceitasDespesasPanel = ({
     <Panel
       title="Receitas × despesas"
       action={
-        <span className="text-xs text-ink-3">
-          últimos 11 meses e o mês corrente, com os aportes
-        </span>
+        <span className="text-xs text-ink-3">últimos 11 meses e o mês corrente</span>
       }
     >
       <PanelBoundary title="o gráfico">

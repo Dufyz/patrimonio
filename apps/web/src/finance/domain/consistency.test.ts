@@ -50,7 +50,7 @@ const screens = (data: FinanceData, today = TODAY) => {
 const expectConsistent = (data: FinanceData, today = TODAY): void => {
   const { range, overview, ledger, accounts, summaries } = screens(data, today);
 
-  // Receitas, Despesas e Saldo do mês: Visão geral × Lançamentos
+  // Receitas, Despesas e Saldo do mês: Visão geral × Movimentações
   expect(overview.receitas).toEqual(ledger.receitas);
   expect(overview.despesas).toEqual(ledger.despesas);
   expect(overview.saldo).toBe(ledger.saldo);
@@ -82,7 +82,7 @@ const expectConsistent = (data: FinanceData, today = TODAY): void => {
     expect(cell?.cents ?? 0).toBe(item.usedCents);
   }
 
-  // Total por categoria: Visão geral × Categorias × Lançamentos agrupado
+  // Total por categoria: Visão geral × Categorias × Movimentações agrupado
   const breakdown = categoryBreakdown(data, range);
   const grouped = groupEntries(
     'categoria',
@@ -316,7 +316,7 @@ describe('CE-08 · desativar o recorrente Spotify', () => {
 
 describe('CE-09 · excluir Moradia com reatribuição para Mercado', () => {
   const next = deleteCategory(base, 'moradia', 'mercado');
-  it('lançamentos e recorrentes vão para Mercado; Despesas não muda', () => {
+  it('movimentações e recorrentes vão para Mercado; Despesas não muda', () => {
     expect(next.categories.some((c) => c.id === 'moradia')).toBe(false);
     expect(next.recurrings.some((r) => r.categoryId === 'moradia')).toBe(false);
     expect(categoryUsage(next.entries, 'mercado', TODAY).total).toBe(356240);

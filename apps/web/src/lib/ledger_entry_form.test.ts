@@ -2,11 +2,9 @@ import { describe, expect, it } from 'vitest';
 
 import {
   effectRows,
-  FUTURE_DATE_MESSAGE,
   isValid,
   newDraft,
   switchKind,
-  OUTSIDE,
   toRequest,
   validateDraft,
 } from './ledger_entry_form.js';
@@ -25,6 +23,12 @@ describe('ledger_entry_form', () => {
     expect(d.kind).toBe('DESPESA');
     expect(d.accountId).toBe('a1');
     expect(d.date).toBe(TODAY);
+  });
+
+  it('`1.000` (o que a máscara escreve para mil) vale mil, e não um', () => {
+    const draft = { ...filled, amount: '1.000' };
+    expect(validateDraft(draft)).toEqual({});
+    expect(JSON.stringify(toRequest(draft))).toContain('"1000"');
   });
 
   it('trocar de tipo mantém os campos compatíveis e limpa a categoria', () => {
@@ -83,7 +87,7 @@ describe('ledger_entry_form', () => {
 
   it('pagamento de fatura: cartão obrigatório, vai para /invoices/:mês/payments', () => {
     const base = { ...switchKind(filled, 'PAGAMENTO_FATURA'), description: '' };
-    expect(validateDraft(base, TODAY).cardId).toBeDefined();
+    expect(validateDraft(base).cardId).toBeDefined();
     const pay = {
       ...base,
       cardId: 'k1',
@@ -91,113 +95,16 @@ describe('ledger_entry_form', () => {
       accountId: 'a1',
       amount: '450,10',
     };
-    expect(isValid(validateDraft(pay, TODAY))).toBe(true);
+    expect(isValid(validateDraft(pay))).toBe(true);
     expect(toRequest(pay)).toEqual({
       path: '/api/finance/cards/k1/invoices/2026-11/payments',
       body: { account_id: 'a1', date: TODAY, amount: '450.10' },
     });
   });
-
-  const asset = { id: 'x1', label: 'BOVA11', name: 'iShares', held: '10' };
-  const aporte = {
-    ...switchKind(filled, 'APORTE'),
-    portfolioId: 'p1',
-    institutionId: 'i1',
-    asset,
-    quantity: '80',
-    unitPrice: '32,40',
-    fees: '0,80',
-    accountId: 'a1',
-  };
-
-  it('aporte: exige ativo da lista e vai para /ledger/aportes', () => {
-    expect(isValid(validateDraft(aporte, TODAY))).toBe(true);
-    expect(validateDraft({ ...aporte, asset: null }, TODAY).asset).toBeDefined();
-    expect(toRequest(aporte)).toEqual({
-      path: '/api/ledger/aportes',
-      body: {
-        portfolio_id: 'p1',
-        institution_id: 'i1',
-        trade_date: TODAY,
-        quantity: '80',
-        unit_price: '32.40',
-        fees: '0.80',
-        account_id: 'a1',
-        asset_id: 'x1',
-      },
-    });
-  });
-
-  it('aporte fora do app grava account_id nulo', () => {
-    expect(toRequest({ ...aporte, accountId: OUTSIDE }).body).toMatchObject({
-      account_id: null,
-    });
-  });
-
-  it('resgate: quantidade acima da posição é erro; despesa ligada exige conta e categoria', () => {
-    const resgate = { ...aporte, kind: 'RESGATE' as const };
-    expect(validateDraft({ ...resgate, quantity: '11' }, TODAY).quantity).toMatch(
-      /passa da posição/,
-    );
-    const linked = { ...resgate, quantity: '5', linkExpense: true, accountId: OUTSIDE };
-    const errors = validateDraft(linked, TODAY);
-    expect(errors.accountId).toBeDefined();
-    expect(errors.categoryId).toBeDefined();
-    const ok = { ...linked, accountId: 'a1', categoryId: 'c1', description: 'Reserva' };
-    expect(isValid(validateDraft(ok, TODAY))).toBe(true);
-    expect(toRequest(ok).body).toMatchObject({
-      linked_expense: { category_id: 'c1', description: 'Reserva' },
-    });
-  });
-
-  it('provento: valor bruto, data-com padrão = pagamento, vai para /payouts com preview próprio', () => {
-    const provento = {
-      ...aporte,
-      kind: 'PROVENTO' as const,
-      amount: '120,50',
-      payoutKind: 'jcp',
-    };
-    expect(isValid(validateDraft(provento, TODAY))).toBe(true);
-    const req = toRequest(provento);
-    expect(req.path).toBe('/api/transactions/payouts');
-    expect(req.preview?.path).toBe('/api/transactions/payouts/preview');
-    expect(req.body).toMatchObject({
-      payout_kind: 'jcp',
-      gross_amount: '120.50',
-      record_date: TODAY,
-      payment_date: TODAY,
-      account_id: 'a1',
-    });
-  });
-
-  it('evento: fator precisa combinar com o tipo e o pedido confirma depois', () => {
-    const evento = {
-      ...aporte,
-      kind: 'EVENTO' as const,
-      eventKind: 'split',
-      ratioFrom: '1',
-      ratioTo: '2',
-    };
-    expect(isValid(validateDraft(evento, TODAY))).toBe(true);
-    expect(validateDraft({ ...evento, ratioTo: '1' }, TODAY).ratioTo).toBeDefined();
-    expect(
-      validateDraft(
-        { ...evento, eventKind: 'reverse_split', ratioFrom: '1', ratioTo: '2' },
-        TODAY,
-      ).ratioTo,
-    ).toBeDefined();
-    const req = toRequest(evento);
-    expect(req.path).toBe('/api/corporate-events');
-    expect(req.confirmEvent).toBe(true);
-    expect(req.preview?.body).toMatchObject({
-      kind: 'corporate_event',
-      event_kind: 'split',
-    });
-  });
 });
 
 describe('effectRows · Em contas, total devido e Livre após faturas (CRT-06)', () => {
-  it('só mostra o que o lançamento move', () => {
+  it('só mostra o que a movimentação move', () => {
     const rows = effectRows({
       wealth: {
         em_contas: { before: '1462.51', after: '1162.51' },

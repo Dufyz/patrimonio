@@ -108,7 +108,7 @@ export const StatusGate = ({ children }: { readonly children: React.ReactNode })
 
 /**
  * O dono dos dados de Finanças: a foto do servidor, o período e o "hoje". Mora
- * na casca, acima de tudo: Geral, Finanças e a busca global leem do mesmo lugar,
+ * na casca, acima de tudo: Finanças e a busca global leem do mesmo lugar,
  * e é por isso que o mesmo número aparece igual em todas (RN-70) sem ler o
  * servidor duas vezes. Quem espera a primeira foto é `StatusGate`.
  */
@@ -158,7 +158,7 @@ export const financeScreenRoutes = (
   </>
 );
 
-/** O que Geral e Finanças têm em comum: os dados de Finanças. */
+/** O que as telas de Finanças têm em comum: os dados de Finanças. */
 export const FinanceHost = (): React.ReactElement => (
   <StatusGate>
     <Outlet />

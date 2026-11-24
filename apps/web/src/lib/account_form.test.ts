@@ -28,7 +28,7 @@ describe('account_form', () => {
     ).toBeTruthy();
   });
 
-  it('monta o pedido com no patrimônio ligado por padrão', () => {
+  it('monta o pedido da conta', () => {
     expect(
       toAccountRequest({ ...ok, openingAmount: '1.234,56', institution: ' ' }),
     ).toEqual({
@@ -39,7 +39,6 @@ describe('account_form', () => {
       role_tag: null,
       opening_amount: '1234.56',
       opening_date: '2026-11-13',
-      in_wealth: true,
     });
   });
 

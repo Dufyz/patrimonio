@@ -56,7 +56,7 @@ describe('período e filtros mudam a faixa', () => {
     expect(queryEntries(data, 'freelas', {}).map((e) => e.id)).toEqual(['l-freela']);
   });
 
-  it('filtrar por conta olha todas as origens do lançamento', () => {
+  it('filtrar por conta olha todas as origens da movimentação', () => {
     const ids = queryEntries(data, '', { conta: ['flex'] }).map((e) => e.id);
     expect(ids).toEqual(['l-luz']);
   });
@@ -85,7 +85,7 @@ describe('origem principal (RN-23)', () => {
 });
 
 describe('despesa paga em partes (RN-21)', () => {
-  it('a soma das partes é sempre o valor do lançamento', () => {
+  it('a soma das partes é sempre o valor da movimentação', () => {
     for (const entry of data.entries.filter((e) => e.historical !== true)) {
       const parts = entry.payments.reduce((total, payment) => total + payment.cents, 0);
       expect(parts, entry.id).toBe(entry.cents);

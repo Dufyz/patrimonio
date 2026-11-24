@@ -11,7 +11,7 @@ import type { Account, Entry, FinanceData, MovementKind } from './types.js';
  * Contas e extratos (FIN-401 a FIN-409).
  *
  * O saldo de uma conta é o inicial mais as movimentações (RN-31): a parte de
- * cada lançamento lançado que a conta pagou ou recebeu, mais as movimentações
+ * cada movimentação lançada que a conta pagou ou recebeu, mais as movimentações
  * próprias (transferência, fatura, crédito, ajuste). Tudo é função pura sobre
  * `FinanceData`; nenhuma tela guarda saldo.
  */
@@ -279,7 +279,7 @@ export type RecentMovement = {
 
 /**
  * FIN-402: as movimentações mais recentes de todas as contas, da mais nova para
- * a mais antiga. Lançamento com duas origens aparece uma vez, com o valor total;
+ * a mais antiga. Movimentação com duas origens aparece uma vez, com o valor total;
  * a transferência aparece uma vez, pela perna de saída.
  */
 export const recentMovements = (

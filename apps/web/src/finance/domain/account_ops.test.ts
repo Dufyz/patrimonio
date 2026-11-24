@@ -133,7 +133,7 @@ describe('arquivar conta (FIN-409, RN-38)', () => {
         TODAY,
       )['toId'],
     ).toBeDefined();
-    // o extrato e os lançamentos antigos seguem lendo a conta
+    // o extrato e as movimentações antigos seguem lendo a conta
     expect(accountBalance(next, 'carteira', TODAY)).toBe(24000);
     expect(next.entries).toBe(data.entries);
   });

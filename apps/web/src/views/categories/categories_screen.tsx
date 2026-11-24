@@ -46,7 +46,7 @@ import { CategoryModal, DeleteCategoryModal } from './category_modals.js';
 /**
  * CAT-01/02/03 · Categorias com o uso do período: Lançado e Previsto por
  * categoria, totais por seção e cadastro. Tudo vem do servidor; o total de
- * Despesas lançado é o mesmo da Visão geral e de Lançamentos (RN-U16). Aportes
+ * Despesas lançadas são o mesmo da Visão geral e de Movimentações (RN-U16). Aportes
  * não são categoria.
  */
 const SECTIONS: readonly { kind: CategoryKind; label: string }[] = [

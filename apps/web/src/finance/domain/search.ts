@@ -6,7 +6,7 @@ import type { SearchItem as PaletteItem } from '../../lib/search.js';
 import type { FinanceData } from './types.js';
 
 /**
- * FIN-703 · Busca global (⌘K): o que o usuário digita acha um lançamento, uma
+ * FIN-703 · Busca global (⌘K): o que o usuário digita acha uma movimentação, uma
  * conta, um cartão, um recorrente ou uma categoria, e cada resultado já leva à
  * tela certa.
  */

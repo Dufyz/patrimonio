@@ -415,7 +415,7 @@ export const SEED_REFERENCE_DATE: IsoDate = '2026-10-24';
 
 /**
  * Prancha 03: saldos de 24/10/2026. Cada saldo inicial é o de 01/10; as
- * movimentações abaixo e os lançamentos fecham o saldo da prancha (RN-31).
+ * movimentações abaixo e as movimentações fecham o saldo da prancha (RN-31).
  */
 export const SEED_ACCOUNTS: readonly Account[] = [
   {
@@ -464,7 +464,7 @@ export const SEED_ACCOUNTS: readonly Account[] = [
 
 /**
  * A transferência do saldo livre (4.700,00) e os ajustes que as pranchas
- * deixam sem lançamento por trás: Carteira (−60,00) e Nubank Conta (−1.862,48).
+ * deixam sem movimentação por trás: Carteira (−60,00) e Nubank Conta (−1.862,48).
  */
 export const SEED_MOVEMENTS: readonly Movement[] = [
   {
@@ -609,7 +609,7 @@ const installments = (
   });
 
 /**
- * Prancha 04B: o que compõe as faturas fora de Lançamentos (RN-46). As faturas
+ * Prancha 04B: o que compõe as faturas fora de Movimentações (RN-46). As faturas
  * de ago, set e out do Nubank e a de set do Itaú Visa vêm resumidas, só para ter
  * o total que as pranchas mostram.
  */

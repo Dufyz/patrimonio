@@ -49,7 +49,6 @@ const raw = (): RawSnapshot => ({
       role_tag: null,
       opening_amount: '1000.00',
       opening_date: '2026-01-01',
-      in_wealth: true,
       archived: false,
       version: 1,
     },
@@ -62,7 +61,6 @@ const raw = (): RawSnapshot => ({
       role_tag: null,
       opening_amount: '0.00',
       opening_date: '2026-01-01',
-      in_wealth: true,
       archived: false,
       version: 1,
     },
@@ -159,7 +157,7 @@ const play = async (command: Command) => {
 describe('corpos das escritas respeitam o contrato da API', () => {
   const today = '2026-10-24';
 
-  it('lançamento à vista e parcelado', async () => {
+  it('movimentação à vista e parcelado', async () => {
     const draft = {
       ...emptyEntryDraft(today),
       description: 'Mercado',
@@ -298,7 +296,7 @@ describe('corpos das escritas respeitam o contrato da API', () => {
     expect(() => c.cardItemBody.parse(charge?.body)).not.toThrow();
   });
 
-  it('excluir, recategorizar e mover vão lançamento a lançamento', async () => {
+  it('excluir, recategorizar e mover vão movimentação a movimentação', async () => {
     expect(await play(commands.deleteEntries([ID.entry]))).toEqual([
       { method: 'DELETE', path: `/entries/${ID.entry}` },
     ]);

@@ -9,7 +9,6 @@ export type AccountRequest = {
   readonly role_tag: string | null;
   readonly opening_amount: string;
   readonly opening_date: string;
-  readonly in_wealth: boolean;
 };
 
 const raw = { parse: (value: unknown) => value };

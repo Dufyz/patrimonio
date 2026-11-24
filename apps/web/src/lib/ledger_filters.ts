@@ -7,7 +7,7 @@ export type LedgerFilters = {
   readonly tipo: readonly string[];
   readonly situacao: readonly string[];
   readonly conta: readonly string[];
-  readonly carteira: readonly string[];
+  readonly cartao: readonly string[];
   readonly categoria: readonly string[];
 };
 
@@ -16,11 +16,11 @@ export const EMPTY_FILTERS: LedgerFilters = {
   tipo: [],
   situacao: [],
   conta: [],
-  carteira: [],
+  cartao: [],
   categoria: [],
 };
 
-const LIST_KEYS = ['tipo', 'situacao', 'conta', 'carteira', 'categoria'] as const;
+const LIST_KEYS = ['tipo', 'situacao', 'conta', 'cartao', 'categoria'] as const;
 
 const list = (value: string | null): readonly string[] =>
   value === null || value === '' ? [] : value.split(',');
@@ -30,7 +30,7 @@ export const filtersFromParams = (params: URLSearchParams): LedgerFilters => ({
   tipo: list(params.get('tipo')),
   situacao: list(params.get('situacao')),
   conta: list(params.get('conta')),
-  carteira: list(params.get('carteira')),
+  cartao: list(params.get('cartao')),
   categoria: list(params.get('categoria')),
 });
 

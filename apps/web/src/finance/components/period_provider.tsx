@@ -9,7 +9,7 @@ import type { DateRange } from '../lib/period.js';
 /**
  * FIN-003 · O período compartilhado.
  *
- * Visão geral e Lançamentos leem o mesmo intervalo, então escolher um período
+ * Visão geral e Movimentações leem o mesmo intervalo, então escolher um período
  * numa tela e abrir a outra mantém a escolha. O padrão é o mês corrente. O
  * período não persiste entre sessões (FIN-007): ao abrir, vale o padrão.
  */

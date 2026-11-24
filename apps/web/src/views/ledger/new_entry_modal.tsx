@@ -1,8 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
 
-import { useEntry } from '../../components/entry_provider.js';
-import type { EntryTab } from '../../lib/entry.js';
-
 import { ApiError } from '../../api/client.js';
 import {
   fetchCards,
@@ -14,11 +11,12 @@ import type { CardOption, CategoryOption } from '../../api/ledger_write.js';
 import { EffectTable } from '../../components/effect_table.js';
 import { Modal } from '../../components/overlay.js';
 import { KindSelect } from './kind_select.js';
-import { deleteBookRow, putFinanceEntry } from '../../api/book.js';
+import { putFinanceEntry, putTransfer } from '../../api/book.js';
 import { newAttemptKey } from '../../lib/entry.js';
 import {
   decodeSource,
   draftFromEntry,
+  draftFromTransfer,
   previewRows,
   isValid,
   isPlannable,
@@ -32,6 +30,7 @@ import type {
   Draft,
   DraftContext,
   EditableEntry,
+  EditableTransfer,
   ModalKind,
 } from '../../lib/ledger_entry_form.js';
 import {
@@ -86,25 +85,17 @@ const INSTALLMENT_OPTIONS = Array.from({ length: 24 }, (_, index) => ({
 
 /**
  * Receita ou despesa com "Repetir todo mês": cria o recorrente do mesmo item e
- * pula o mês do lançamento, que já existe (o recorrente começa no mês seguinte).
+ * pula o mês da movimentação, que já existe (o recorrente começa no mês seguinte).
  */
 const createRepeat = async (draft: Draft): Promise<void> => {
-  const amount = (value: string): string =>
-    value.includes(',') ? value.replace(/\./g, '').replace(',', '.') : value;
-  const split = draft.kind === 'DESPESA' && draft.splitSource !== '';
-  const second = split ? decodeSource(draft.splitSource) : null;
+  const amount = normalizeMoney;
   const total = Number(amount(draft.amount));
   const created = (await createRecurring(
     {
       name: draft.description.trim(),
       kind: draft.kind === 'RECEITA' ? 'receita' : 'despesa',
       category_id: draft.categoryId,
-      portfolio_id: null,
-      asset_id: null,
       source: { type: draft.sourceType, id: draft.accountId },
-      second_source:
-        second === null ? null : { type: second.source_type, id: second.source_id },
-      covers_up_to: split ? (total - Number(amount(draft.splitAmount))).toFixed(2) : null,
       day: Number(draft.date.slice(8, 10)),
       mode: 'manual',
       amount: total.toFixed(2),
@@ -122,17 +113,12 @@ const MODAL_KIND_LABEL_LOWER: Readonly<Record<ModalKind, string>> = {
   DESPESA: 'despesa',
   TRANSFERENCIA: 'transferência',
   PAGAMENTO_FATURA: 'pagamento',
-  APORTE: 'aporte',
-  RESGATE: 'resgate',
-  PROVENTO: 'provento',
-  EVENTO: 'evento',
 };
 
 /**
- * LAN-09 · O modal "Nova movimentação": um componente, um seletor de tipo.
- *
- * Cada tipo entra à medida que o servidor o grava (LAN-10 a LAN-17); hoje,
- * receita e despesa. O bloco "Efeito" vem de `?preview=true` e recalcula a cada
+ * LAN-09 · O modal "Nova movimentação" de Finanças: um componente, um seletor de
+ * tipo (receita, despesa, transferência e pagamento de fatura). Aporte, resgate e
+ * provento são do livro de Investimentos. O bloco "Efeito" vem de `?preview=true` e recalcula a cada
  * alteração, com debounce. `⌘↵` salva; `⇧↵` salva e abre outro com tipo e conta
  * mantidos. Cada submissão leva uma `Idempotency-Key` nova.
  */
@@ -141,7 +127,6 @@ export const NewEntryModal = ({
   accounts,
   context = {},
   initialKind,
-  prefill,
   onSaved,
   onClose,
   onConflict,
@@ -151,43 +136,23 @@ export const NewEntryModal = ({
   readonly accounts: readonly { readonly id: string; readonly name: string }[];
   readonly context?: DraftContext;
   readonly initialKind?: ModalKind;
-  /** LAN-06 · Lançar um aporte previsto: o modal abre com os dados do previsto. */
-  readonly prefill?: Partial<Draft> | undefined;
   readonly onSaved: () => void;
   readonly onClose: () => void;
   /** CRT-10 · Pagar fatura que já mudou: mostra o erro e pede para quem abriu recarregar. */
   readonly onConflict?: (() => void) | undefined;
-  /** LAN-07 · Editar receita ou despesa lançada: abre o formulário do tipo preenchido. */
-  readonly editing?: { readonly id: string; readonly entry: EditableEntry } | undefined;
+  /** LAN-07 · Editar receita, despesa ou transferência: abre o formulário do tipo preenchido. */
+  readonly editing?:
+    | { readonly id: string; readonly entry: EditableEntry }
+    | { readonly id: string; readonly transfer: EditableTransfer }
+    | undefined;
 }): React.ReactElement => {
   const [draft, setDraft] = useState<Draft>(() =>
     editing === undefined
-      ? { ...newDraft(today, context, initialKind), ...prefill }
-      : draftFromEntry(today, editing.entry),
+      ? newDraft(today, context, initialKind)
+      : 'transfer' in editing
+        ? draftFromTransfer(today, editing.transfer)
+        : draftFromEntry(today, editing.entry),
   );
-  const entry = useEntry();
-  const positionTab = POSITION_TAB[draft.kind];
-  useEffect(() => {
-    if (positionTab === undefined) return;
-    onClose();
-    // Editando uma receita ou despesa e trocando para aporte, resgate, provento
-    // ou evento: a movimentação nova nasce no formulário de investimento e a
-    // original é excluída depois que a nova grava.
-    const original = editing;
-    entry.openEntry({
-      tab: positionTab,
-      ...(draft.portfolioId === '' ? {} : { portfolioId: draft.portfolioId }),
-      ...(original === undefined
-        ? {}
-        : {
-            replaces: {
-              label: `“${original.entry.description}”`,
-              remove: () => deleteBookRow(`/api/finance/entries/${original.id}`),
-            },
-          }),
-    });
-    // Só a troca de tipo decide; o resto do rascunho não reabre nada.
-  }, [positionTab]);
   const [categories, setCategories] = useState<readonly CategoryOption[]>([]);
   const [cards, setCards] = useState<readonly CardOption[]>([]);
   const [attempted, setAttempted] = useState(false);
@@ -206,7 +171,7 @@ export const NewEntryModal = ({
       .catch(() => undefined);
   }, []);
 
-  const errors = validateDraft(draft, today);
+  const errors = validateDraft(draft);
   const valid = isValid(errors);
   const shown = (field: keyof Draft): string | undefined =>
     attempted ? errors[field] : undefined;
@@ -249,20 +214,15 @@ export const NewEntryModal = ({
     setFailure(null);
     try {
       if (editing === undefined) await saveEntry(body, newAttemptKey());
+      else if ('transfer' in editing)
+        await putTransfer(editing.id, body.body as Record<string, unknown>);
       else await putFinanceEntry(editing.id, body.body as Record<string, unknown>);
       if (editing === undefined && draft.repeat && isPlannable(draft.kind)) {
         await createRepeat(draft);
       }
       onSaved();
       if (again && editing === undefined) {
-        setDraft((d) => ({
-          ...newDraft(
-            today,
-            { accountId: d.accountId, portfolioId: d.portfolioId },
-            d.kind,
-          ),
-          institutionId: d.institutionId,
-        }));
+        setDraft((d) => newDraft(today, { accountId: d.accountId }, d.kind));
         setAttempted(false);
       } else {
         onClose();
@@ -280,21 +240,34 @@ export const NewEntryModal = ({
   const saveLabel =
     editing !== undefined
       ? 'Salvar'
-      : `${draft.planned && isPlannable(draft.kind) ? 'Prever' : 'Lançar'} ${MODAL_KIND_LABEL_LOWER[draft.kind]}`;
+      : `${
+          (isPlannable(draft.kind) ? draft.planned : !draft.undated && draft.date > today)
+            ? 'Prever'
+            : 'Lançar'
+        } ${MODAL_KIND_LABEL_LOWER[draft.kind]}`;
+  // Transferência e pagamento de fatura com data futura: previstos até o dia.
+  const scheduled = !isPlannable(draft.kind) && draft.date > today;
   const effect = preview.status === 'ready' ? preview.value : null;
-  // A nota de rodapé de cada tipo (prancha 07): o que o lançamento faz e não faz.
+  const investmentCategory =
+    draft.kind === 'DESPESA' &&
+    categories.some((c) => c.id === draft.categoryId && c.name === 'Investimentos');
+  // A nota de rodapé de cada tipo (prancha 07): o que a movimentação faz e não faz.
   const notice: React.ReactNode =
     draft.undated && isPlannable(draft.kind)
       ? 'Previsto sem data: fica fora do saldo previsto e dos totais até ganhar uma data. Aparece em Movimentações, em "Previstos sem data".'
       : draft.kind === 'DESPESA' && draft.sourceType === 'cartao'
         ? 'A compra entra em Despesas hoje; a conta só é debitada quando a fatura for paga.'
-        : draft.kind === 'TRANSFERENCIA'
-          ? 'Transferência não é receita nem despesa: totais e patrimônio não mudam. Saldo insuficiente na origem: o app avisa, mas deixa salvar.'
-          : draft.kind === 'PAGAMENTO_FATURA'
-            ? 'Pagar fatura não é despesa: as compras já entraram em Despesas na data de cada compra.'
-            : draft.repeat && isPlannable(draft.kind) && draft.date !== ''
-              ? `Cria também o recorrente: um previsto todo dia ${Number(draft.date.slice(8, 10))}, a partir do mês seguinte.`
-              : (NOTICE[draft.kind] ?? null);
+        : scheduled
+          ? `Data futura: fica prevista e só ${draft.kind === 'TRANSFERENCIA' ? 'mexe nos saldos' : 'sai da conta'} em ${draft.date.slice(8, 10)}/${draft.date.slice(5, 7)}, sem precisar lançar. Já entra no saldo previsto.`
+          : draft.kind === 'TRANSFERENCIA'
+            ? 'Transferência não é receita nem despesa: totais e patrimônio não mudam. Saldo insuficiente na origem: o app avisa, mas deixa salvar.'
+            : draft.kind === 'PAGAMENTO_FATURA'
+              ? 'Pagar fatura não é despesa: as compras já entraram em Despesas na data de cada compra.'
+              : draft.repeat && isPlannable(draft.kind) && draft.date !== ''
+                ? `Cria também o recorrente: um previsto todo dia ${Number(draft.date.slice(8, 10))}, a partir do mês seguinte.`
+                : investmentCategory
+                  ? 'Aporte é despesa na categoria Investimentos: sai do saldo do mês. A compra do ativo se registra em Investimentos.'
+                  : null;
 
   return (
     <Modal

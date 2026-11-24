@@ -7,27 +7,28 @@ import { ApiError } from '../../api/client.js';
 import type { AccountRowResource, AccountsResource } from '../../api/accounts.js';
 import { usePreferences } from '../../components/preferences.js';
 import { ScreenHeader } from '../../finance/components/screen_header.js';
-import { Panel } from '../../components/primitives.js';
+import { Button, Panel } from '../../components/primitives.js';
 import { FinTable, SortTh, Th } from '../../components/table_parts.js';
 import { StatStrip } from '../../finance/components/stat_strip.js';
 import type { IsoDate } from '../../finance/lib/dates.js';
 import { EmptyPanel, PanelError } from '../../finance/components/states.js';
 import { TableScreenSkeleton } from '../../finance/components/screen_skeletons.js';
 import { financeRoutes } from '../../finance/lib/routes.js';
-import { AlertModal } from '../../components/overlay.js';
+import { AlertModal, Menu } from '../../components/overlay.js';
 import { formatMoney } from '../../lib/format.js';
 import { nextSort, sortRows } from '../../lib/table_sort.js';
 import type { SortState } from '../../lib/table_sort.js';
 import { toCents } from '../../lib/projection_view.js';
-import { needsExplicitConfirm } from '../../lib/account_form.js';
+import { ACCOUNT_TYPES, needsExplicitConfirm } from '../../lib/account_form.js';
 import { newAttemptKey } from '../../lib/entry.js';
 import { NewEntryModal } from '../ledger/new_entry_modal.js';
+import { Icon } from '../../components/icon.js';
 import { AccountModal } from './account_modal.js';
 import { RecentMovements } from './recent_movements.js';
 
 /**
  * CTA-01 · Contas: onde está o dinheiro. Saldo de hoje, previsto de fim de mês e
- * a linha de total, que soma só as contas com "no patrimônio". Sem sparklines e
+ * a linha de total, que soma as contas ativas. Sem sparklines e
  * sem seção de benefícios; arquivadas ficam ocultas até "mostrar arquivadas".
  */
 const isZeroText = (value: string): boolean => /^-?0+([.,]0+)?$/.test(value);
@@ -84,7 +85,7 @@ export const AccountsScreen = (): React.ReactElement => {
   if (data === null) return <TableScreenSkeleton label="Carregando contas" columns={7} />;
 
   const money = (value: string): string => formatMoney(value, { hidden }).text;
-  const counted = data.accounts.filter((r) => !r.account.archived && r.account.in_wealth);
+  const counted = data.accounts.filter((r) => !r.account.archived);
   const countedIds = counted.map((r) => r.account.id).join(',');
 
   const dayMonth = (iso: string): string => `${iso.slice(8)}/${iso.slice(5, 7)}`;
@@ -96,15 +97,7 @@ export const AccountsScreen = (): React.ReactElement => {
       <ScreenHeader
         title="Contas"
         subtitle={`Em contas ${money(data.total_balance)} · saldos de ${asOf(data.as_of)}`}
-        extra={
-          <button
-            type="button"
-            className="cursor-pointer rounded-field border border-line px-3 py-1.5 text-sm"
-            onClick={() => setModal('transferir')}
-          >
-            Transferir
-          </button>
-        }
+        extra={<Button onClick={() => setModal('transferir')}>Transferir</Button>}
         primary={{ label: 'Conta', onClick: () => setModal('nova') }}
       />
       <StatStrip
@@ -229,7 +222,10 @@ export const AccountsScreen = (): React.ReactElement => {
                     ) : null}
                   </th>
                   <td className="px-3 py-[var(--row-pad)] text-ink-2 max-md:hidden">
-                    {row.account.role}
+                    {row.account.role === ''
+                      ? (ACCOUNT_TYPES.find((t) => t.id === row.account.type)?.name ??
+                        '—')
+                      : row.account.role}
                   </td>
                   <td className="tabular px-3 py-[var(--row-pad)] text-right font-semibold">
                     {money(row.balance)}
@@ -238,50 +234,62 @@ export const AccountsScreen = (): React.ReactElement => {
                     {money(row.projected_month_end)}
                   </td>
                   <td className="px-3 py-[var(--row-pad)] text-ink-2 max-lg:hidden">
-                    {row.cards.length === 0 ? '—' : row.cards.join(' · ')}
+                    <span
+                      className="block max-w-[12rem] truncate"
+                      title={row.cards.join(' · ')}
+                    >
+                      {row.cards.length === 0 ? '—' : row.cards.join(' · ')}
+                    </span>
                   </td>
                   <td className="px-3 py-[var(--row-pad)] text-ink-2 max-xl:hidden">
-                    {row.next_planned === null
-                      ? '—'
-                      : `${dayMonth(row.next_planned.date)} · ${row.next_planned.label}`}
+                    <span className="block max-w-[11rem] truncate">
+                      {row.next_planned === null
+                        ? '—'
+                        : `${dayMonth(row.next_planned.date)} · ${row.next_planned.label}`}
+                    </span>
                   </td>
                   <td
                     className="px-3 py-[var(--row-pad)] text-right whitespace-nowrap"
                     onClick={(e) => e.stopPropagation()}
                   >
-                    <Link
-                      to={`/contas/${row.account.id}`}
-                      className="cursor-pointer text-accent hover:underline"
-                    >
-                      Abrir extrato
-                    </Link>
-                    <span className="ml-3 text-xs text-ink-3">
-                      <button
-                        type="button"
-                        className="cursor-pointer underline"
-                        onClick={() => setEditing(row)}
+                    <span className="inline-flex items-center gap-3">
+                      <Link
+                        to={`/contas/${row.account.id}`}
+                        className="cursor-pointer text-accent hover:underline"
                       >
-                        Editar
-                      </button>{' '}
-                      <button
-                        type="button"
-                        className="cursor-pointer underline"
-                        onClick={() => {
-                          setForce(false);
-                          setArchiveError(null);
-                          if (row.account.archived) {
-                            void setAccountArchived(
-                              row.account.id,
-                              false,
-                              newAttemptKey(),
-                            )
-                              .then(() => setReload((n) => n + 1))
-                              .catch(() => setFailed(true));
-                          } else setArchiving(row);
-                        }}
-                      >
-                        {row.account.archived ? 'Reativar' : 'Arquivar'}
-                      </button>
+                        Abrir extrato
+                      </Link>
+                      <Menu
+                        label={`Ações de ${row.account.name}`}
+                        items={[
+                          {
+                            id: 'edit',
+                            label: 'Editar',
+                            icon: <Icon name="pencil" />,
+                            onSelect: () => setEditing(row),
+                          },
+                          {
+                            id: 'archive',
+                            label: row.account.archived ? 'Reativar' : 'Arquivar',
+                            icon: (
+                              <Icon name={row.account.archived ? 'undo' : 'archive'} />
+                            ),
+                            onSelect: () => {
+                              setForce(false);
+                              setArchiveError(null);
+                              if (row.account.archived) {
+                                void setAccountArchived(
+                                  row.account.id,
+                                  false,
+                                  newAttemptKey(),
+                                )
+                                  .then(() => setReload((n) => n + 1))
+                                  .catch(() => setFailed(true));
+                              } else setArchiving(row);
+                            },
+                          },
+                        ]}
+                      />
                     </span>
                   </td>
                 </tr>
@@ -333,7 +341,6 @@ export const AccountsScreen = (): React.ReactElement => {
                     institution: editing.account.institution ?? '',
                     openingAmount: editing.account.opening_amount.replace('.', ','),
                     openingDate: editing.account.opening_date,
-                    inWealth: editing.account.in_wealth,
                   },
                 }
           }

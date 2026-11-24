@@ -69,18 +69,17 @@ describe('Recorrentes (REC-01/02)', () => {
     expect(weights.has('p')).toBe(false);
   });
 
-  it('agrupa por tipo na ordem receitas, despesas, aportes', () => {
+  it('agrupa por tipo na ordem receitas, despesas', () => {
     const groups = groupRecurrings(items, 'tipo', names);
-    expect(groups.map((g) => g.label)).toEqual(['Receitas', 'Despesas', 'Aportes']);
+    expect(groups.map((g) => g.label)).toEqual(['Receitas', 'Despesas']);
     expect(groups[1]?.total).toBe('1200.00');
   });
 
-  it('agrupa por conta e por categoria (aporte vai para Aportes)', () => {
+  it('agrupa por conta e por categoria ', () => {
     expect(groupRecurrings(items, 'conta', names).map((g) => g.label)).toEqual([
       'Nubank',
     ]);
     expect(groupRecurrings(items, 'categoria', names).map((g) => g.label)).toEqual([
-      'Aportes',
       'Mercado',
       'Moradia',
     ]);

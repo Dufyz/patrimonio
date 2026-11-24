@@ -12,8 +12,8 @@ import type { StatCell } from './stat_strip.js';
 import type { DateOnly } from '@patrimonio/domain';
 
 /**
- * A faixa de indicadores do Fluxo (prancha 1.2): Receitas, Despesas, Aportes,
- * Saldo do mês e Saldo previsto em contas. Receitas, despesas e aportes vêm do
+ * A faixa de indicadores do Fluxo (prancha 1.2): Receitas, Despesas,
+ * Saldo do mês e Saldo previsto em contas. Receitas e despesas vêm do
  * livro do mês, lançado e previsto; o saldo previsto, da previsão de Contas
  * (RN-U16): nenhuma célula soma por conta própria.
  */
@@ -73,23 +73,16 @@ export const FluxoStats = ({
           (loadingCaption ?? undefined)
         ) : (
           <>
-            consumo · previstas <Money value={totals.projetado.despesas} />
+            previstas no mês <Money value={totals.projetado.despesas} />
           </>
         ),
       to: link('DESPESA'),
     },
     {
-      id: 'aportes',
-      label: 'Aportes',
-      value: totals === null ? bookDash : <Money value={totals.aportes} />,
-      caption: loadingCaption ?? 'despesa financeira',
-      to: link('APORTE'),
-    },
-    {
       id: 'saldo',
       label: 'Saldo do mês',
       value: totals === null ? bookDash : <MoneyChange value={totals.saldo_do_mes} />,
-      caption: loadingCaption ?? 'receitas – despesas – aportes de contas',
+      caption: loadingCaption ?? 'receitas − despesas',
     },
     {
       id: 'previsto',

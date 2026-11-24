@@ -123,7 +123,7 @@ describe('CardsScreen · CRT-01/02', () => {
     fireEvent.click(
       screen.getAllByRole('button', { name: 'Pagar fatura' })[0] as HTMLElement,
     );
-    expect(await screen.findByText('Novo lançamento')).toBeTruthy();
+    expect(await screen.findByText('Nova movimentação')).toBeTruthy();
   });
 });
 
@@ -178,7 +178,7 @@ describe('CardsScreen · CRT-10/11', () => {
     fireEvent.click(
       screen.getAllByRole('button', { name: 'Pagar fatura' })[0] as HTMLElement,
     );
-    await screen.findByText('Novo lançamento');
+    await screen.findByText('Nova movimentação');
     fireEvent.change(screen.getByLabelText('Valor'), { target: { value: '10,00' } });
     fireEvent.click(screen.getByRole('button', { name: /Lançar/ }));
     await vi.waitFor(() => expect(cardsCalls).toBeGreaterThan(1));

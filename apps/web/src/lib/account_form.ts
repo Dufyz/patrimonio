@@ -12,7 +12,6 @@ export type AccountDraft = {
   readonly institution: string;
   readonly openingAmount: string;
   readonly openingDate: string;
-  readonly inWealth: boolean;
 };
 
 export const ACCOUNT_TYPES: readonly { id: AccountRequest['type']; name: string }[] = [
@@ -65,7 +64,6 @@ export const toAccountRequest = (draft: AccountDraft): AccountRequest => ({
   role_tag: null,
   opening_amount: normalize(draft.openingAmount),
   opening_date: draft.openingDate,
-  in_wealth: draft.inWealth,
 });
 
 /**

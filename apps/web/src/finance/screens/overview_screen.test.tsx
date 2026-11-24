@@ -20,7 +20,7 @@ const open = () => {
             <FinancePeriodProvider>
               <Routes>
                 <Route path="/visao-geral" element={<OverviewScreen />} />
-                <Route path="/lancamentos" element={<p>Lançamentos aberto</p>} />
+                <Route path="/lancamentos" element={<p>Movimentações aberto</p>} />
               </Routes>
             </FinancePeriodProvider>
           </FinanceStoreProvider>
@@ -31,9 +31,9 @@ const open = () => {
 };
 
 describe('Composição da tela (prancha 1.2)', () => {
-  it('o subtítulo diz "Fluxo", o mês e o dia', () => {
+  it('o subtítulo diz "Finanças", o mês e o dia', () => {
     open();
-    expect(screen.getByText(/Fluxo · out\/2026 · dia 24 de 31/u)).toBeTruthy();
+    expect(screen.getByText(/Finanças · out\/2026 · dia 24 de 31/u)).toBeTruthy();
   });
 
   it('tem a faixa de indicadores e os painéis da prancha, sem Contas nem a faixa antiga', () => {
@@ -42,9 +42,8 @@ describe('Composição da tela (prancha 1.2)', () => {
     for (const name of [
       'Saldo previsto em contas',
       'Despesas por categoria',
-      'Próximos lançamentos',
+      'Próximos movimentações',
       'Faturas abertas',
-      'Aportes do mês',
       'Receitas × despesas',
     ]) {
       expect(screen.getByRole('region', { name })).toBeTruthy();
@@ -53,13 +52,12 @@ describe('Composição da tela (prancha 1.2)', () => {
     expect(screen.queryByRole('region', { name: 'Resultado do mês' })).toBeNull();
   });
 
-  it('a faixa tem as cinco células da prancha', () => {
+  it('a faixa tem as quatro células da prancha', () => {
     open();
     const faixa = screen.getByRole('region', { name: 'Indicadores do mês' });
     for (const label of [
       'Receitas',
       'Despesas',
-      'Aportes',
       'Saldo do mês',
       'Saldo previsto em contas',
     ]) {
@@ -123,15 +121,15 @@ describe('Despesas por categoria (prancha 1.2)', () => {
   });
 });
 
-describe('Novo lançamento', () => {
-  it('o botão Lançamento abre o formulário', async () => {
+describe('Nova movimentação', () => {
+  it('o botão Movimentação abre o formulário', async () => {
     open();
-    await userEvent.click(screen.getByRole('button', { name: /^Lançamento/ }));
+    await userEvent.click(screen.getByRole('button', { name: /^Movimentação/ }));
     expect(screen.getByRole('dialog')).toBeTruthy();
   });
 
-  it('a Visão geral não tem mais o card de lançamentos', () => {
+  it('a Visão geral não tem mais o card de movimentações', () => {
     open();
-    expect(screen.queryByRole('region', { name: 'Lançamentos' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Movimentações' })).toBeNull();
   });
 });

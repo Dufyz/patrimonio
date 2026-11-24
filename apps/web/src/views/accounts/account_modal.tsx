@@ -11,12 +11,11 @@ import {
   validateAccount,
 } from '../../lib/account_form.js';
 import type { AccountDraft } from '../../lib/account_form.js';
-import { Field, Input, Select } from '../entry/fields.js';
+import { Field, Input, MoneyInput, Select } from '../entry/fields.js';
 import { FormShell } from '../entry/form_shell.js';
 
 /**
- * CTA-05 · Nova conta e editar conta. "No patrimônio" vem ligado; desligar
- * tira a conta de Em contas e do Patrimônio, mas ela segue em Contas e Extrato.
+ * CTA-05 · Nova conta e editar conta. Toda conta ativa entra em "Em contas".
  */
 export const AccountModal = ({
   today,
@@ -120,11 +119,9 @@ export const AccountModal = ({
         </Field>
         <Field label="Saldo de abertura" error={shown.openingAmount}>
           {(p) => (
-            <Input
+            <MoneyInput
               {...p}
-              numeric
               invalid={p['aria-invalid']}
-              inputMode="decimal"
               value={draft.openingAmount}
               onChange={(e) => set('openingAmount', e.target.value)}
             />
@@ -145,14 +142,6 @@ export const AccountModal = ({
             />
           )}
         </Field>
-        <label className="flex cursor-pointer items-center gap-2 text-sm">
-          <input
-            type="checkbox"
-            checked={draft.inWealth}
-            onChange={(e) => set('inWealth', e.target.checked)}
-          />
-          No patrimônio
-        </label>
       </FormShell>
     </Modal>
   );

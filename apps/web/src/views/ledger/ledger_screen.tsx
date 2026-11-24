@@ -1,10 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import { useSearchParams } from 'react-router';
 
 import { cn } from '../../lib/cn.js';
 
 import type { BookResponse, BookRowResource } from '@patrimonio/contracts';
-import type { Draft } from '../../lib/ledger_entry_form.js';
 
 import {
   fetchAccountNames,
@@ -43,15 +42,11 @@ import {
   GROUPING_LABEL,
   GROUPINGS,
   plannedSection,
-  assetTarget,
   sectionsOfGroups,
   exportRows,
   selectable,
-  visibleRows,
   signOf,
-  expandInvestmentLegs,
-  legSign,
-  postedLegsNet,
+  postedNet,
 } from '../../lib/ledger_book.js';
 import {
   filtersFromParams,
@@ -61,7 +56,6 @@ import {
 } from '../../lib/ledger_filters.js';
 import type { LedgerFilters } from '../../lib/ledger_filters.js';
 import { totalLink } from '../../lib/total_links.js';
-import { usePortfolios } from '../../components/portfolios_provider.js';
 import { CardRowDialog } from './card_row_dialog.js';
 import type { CardRowAction } from './card_row_dialog.js';
 import { LaunchPlannedDialog } from './launch_planned.js';
@@ -72,7 +66,6 @@ import {
   canMove,
   canMoveInvoice,
   isEntryRow,
-  linkedOf,
   skippable,
 } from '../../lib/ledger_batch.js';
 import type { EditableEntry } from '../../lib/ledger_entry_form.js';
@@ -86,7 +79,7 @@ import { Icon } from '../../components/icon.js';
 import { usePreferences } from '../../components/preferences.js';
 
 /**
- * LAN-01 · Lançamentos: a faixa de cinco células e a tabela do período, por dia.
+ * LAN-01 · Movimentações: a faixa de cinco células e a tabela do período, por dia.
  *
  * Tudo vem do livro da `api`; a tela só rotula e agrupa. A soma da coluna Valor
  * das linhas lançadas fecha com a faixa (teste em `lib/ledger_book.test.ts`).
@@ -129,51 +122,15 @@ const SectionRow = ({
 
 const KIND_LABEL = KIND_FULL_LABEL;
 
-/** O nome de cada seção no agrupamento por tipo, como na prancha 2.2. */
+/** O nome de cada seção no agrupamento por tipo. */
 const SECTION_LABEL: Readonly<Record<string, string>> = {
-  APORTE: 'Aportes · despesa financeira',
   DESPESA: 'Despesas',
   RECEITA: 'Receitas',
-  PROVENTO: 'Proventos',
-  RESGATE: 'Resgates',
   TRANSFERENCIA: 'Transferências',
   PAGAMENTO_FATURA: 'Pagamentos de fatura',
-  EVENTO: 'Eventos',
 };
-
-/** Aporte, resgate, provento e evento: transações de posição, editadas no formulário de investimento. */
-const isInvestmentRow = (row: BookRowResource): boolean =>
-  row.kind === 'APORTE' ||
-  row.kind === 'RESGATE' ||
-  row.kind === 'PROVENTO' ||
-  row.kind === 'EVENTO';
-
-/** O sufixo que a lista acrescenta à perna da conta (" · saída da conta"). */
-const LEG_SUFFIX = / · (saída da conta|entrada na conta)$/;
 
 const isZeroText = (value: string): boolean => /^-?0+(\.0+)?$/.test(value);
-
-const PLANNED_APORTE = 'previsto-aporte:';
-
-/** LAN-06 · O que o modal de aporte recebe de uma linha prevista: carteira, ativo, conta e valor. */
-export const aportePrefill = (row: BookRowResource, today: string): Partial<Draft> => {
-  const recurringId = row.id.startsWith(PLANNED_APORTE)
-    ? (row.id.slice(PLANNED_APORTE.length).split(':')[0] ?? '')
-    : '';
-  return {
-    kind: 'APORTE',
-    portfolioId: row.portfolio_id ?? '',
-    accountId: row.account_id ?? '',
-    asset:
-      row.asset_id === null
-        ? null
-        : { id: row.asset_id, label: row.description, name: null, held: null },
-    quantity: '1',
-    unitPrice: row.amount ?? '',
-    date: row.date < today ? row.date : today,
-    recurringId,
-  };
-};
 
 export const LedgerScreen = (): React.ReactElement => {
   const { hidden } = usePreferences();
@@ -212,7 +169,6 @@ export const LedgerScreen = (): React.ReactElement => {
   const [cards, setCards] = useState<ReadonlyMap<string, string>>(new Map());
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [creating, setCreating] = useState(false);
-  const [launchingAporte, setLaunchingAporte] = useState<BookRowResource | null>(null);
   const [filterOpen, setFilterOpen] = useState(false);
   const shortcuts = useMemo(() => ({ filter: () => setFilterOpen((open) => !open) }), []);
   useShortcuts(shortcuts);
@@ -244,11 +200,8 @@ export const LedgerScreen = (): React.ReactElement => {
     setSingle({ row, action });
   };
   const [reload, setReload] = useState(0);
-  // Transações de posição (aporte, resgate, provento) gravadas pelo modal de
-  // Posições também recarregam o livro.
   const entry = useEntry();
   const entryVersion = entry.version;
-  const { portfolios: portfolioList, slugs } = usePortfolios();
   const [categories, setCategories] = useState<readonly CategoryOption[]>([]);
   const today = new Date().toISOString().slice(0, 10);
 
@@ -337,11 +290,11 @@ export const LedgerScreen = (): React.ReactElement => {
     );
   }
   if (book === null) {
-    return <TableScreenSkeleton label="Carregando movimentações" stats={5} columns={6} />;
+    return <TableScreenSkeleton label="Carregando movimentações" stats={4} columns={6} />;
   }
 
   const { totals } = book;
-  const rows = visibleRows(book.rows, filters.tipo);
+  const rows = book.rows;
   const chosen = rows.filter((r) => selected.has(r.id));
   const visibleSelectable = rows.filter(selectable);
   const toggle = (id: string): void =>
@@ -354,7 +307,7 @@ export const LedgerScreen = (): React.ReactElement => {
   const planned = plannedSection(
     grouping === 'dia' &&
       (filters.situacao.length === 0 || filters.situacao.includes('previsto'))
-      ? visibleRows(allPlanned ?? book.rows, filters.tipo)
+      ? (allPlanned ?? book.rows)
       : [],
     today,
   );
@@ -363,16 +316,10 @@ export const LedgerScreen = (): React.ReactElement => {
   const sections: readonly GroupSection[] =
     book.groups === null
       ? []
-      : sectionsOfGroups(
-          book.groups,
-          grouping,
-          (k) => SECTION_LABEL[k] ?? k,
-          filters.tipo,
-        );
+      : sectionsOfGroups(book.groups, grouping, (k) => SECTION_LABEL[k] ?? k);
   const names: PartyNames = {
     account: (id) => accounts.get(id) ?? null,
     card: (id) => cards.get(id) ?? null,
-    portfolio: (id) => portfolioList.find((p) => p.id === id)?.name ?? null,
     source: (id) => accounts.get(id) ?? cards.get(id) ?? null,
     out: (value) => `${MINUS}${formatMoney(value, { hidden, bare: true }).text}`,
   };
@@ -380,24 +327,24 @@ export const LedgerScreen = (): React.ReactElement => {
     formatMoney(value, { hidden, signed: true }).text;
   const plain = (value: string): string => formatMoney(value, { hidden }).text;
   const bare = (value: string): string => formatMoney(value, { hidden, bare: true }).text;
-  const subtitle = `Livro único · ${
+  const subtitle = `Finanças · ${
     isWholeMonth(range) ? formatMonth(range.from) : formatRange(range, today as IsoDate)
   } · agrupado por ${GROUPING_LABEL[grouping].toLowerCase()}`;
   const postedCount = rows.filter((r) => r.situation === 'lancado').length;
 
   const sectionNote = (section: GroupSection): string => {
     if (grouping === 'dia') {
-      const net = postedLegsNet(section.rows);
+      const net = postedNet(section.rows);
       const eff = isZeroText(net) ? '' : ` · ${signed(net)}`;
       return `${section.count} ${section.count === 1 ? 'movimentação' : 'movimentações'}${eff}`;
     }
-    if (grouping === 'conta_carteira') {
+    if (grouping === 'conta') {
       return section.flow === null
         ? `${section.count}`
         : `entradas ${bare(section.flow.entradas)} · saídas ${bare(section.flow.saidas)}`;
     }
     const kind = section.key as BookRowResource['kind'];
-    const sign = kind === 'APORTE' ? '+' : kind === 'RESGATE' ? '-' : signOf(kind);
+    const sign = signOf(kind);
     const money = (value: string): string =>
       isZeroText(value) || sign === ''
         ? plain(value)
@@ -413,27 +360,14 @@ export const LedgerScreen = (): React.ReactElement => {
 
   const renderRow = (row: BookRowResource, isPlanned: boolean): React.ReactElement => {
     const note = isPlanned ? overdueNote(row.date, today) : null;
-    const target = assetTarget(row, filters.carteira, slugs);
     const paymentCount =
       row.kind === 'DESPESA'
         ? ((row.entry as { payments?: readonly unknown[] } | null)?.payments?.length ?? 0)
         : 0;
     const userNote =
       (row.entry as { readonly note?: string | null } | null)?.note?.trim() ?? '';
-    const sign = legSign(row);
-    // Aporte e resgate: a perna do ativo em azul; a da conta segue o sinal.
-    const tone =
-      (row.kind === 'APORTE' || row.kind === 'RESGATE') && row.side != null
-        ? row.side === 'entrada' && row.kind === 'RESGATE'
-          ? 'text-positive'
-          : row.side === 'entrada'
-            ? 'text-accent'
-            : ''
-        : row.kind === 'APORTE'
-          ? 'text-accent'
-          : row.kind === 'RECEITA' || row.kind === 'PROVENTO'
-            ? 'text-positive'
-            : '';
+    const sign = signOf(row.kind);
+    const tone = row.kind === 'RECEITA' ? 'text-positive' : '';
     const amount =
       row.amount === null
         ? '—'
@@ -483,13 +417,7 @@ export const LedgerScreen = (): React.ReactElement => {
                 {`${row.date.slice(8, 10)}/${row.date.slice(5, 7)}`}
               </span>
             ) : null}
-            {target === null ? (
-              row.description
-            ) : (
-              <Link to={target} className="cursor-pointer hover:underline">
-                {row.description}
-              </Link>
-            )}
+            {row.description}
             {paymentCount > 1 ? (
               <span className="font-normal text-ink-3">· {paymentCount} origens</span>
             ) : null}
@@ -526,18 +454,19 @@ export const LedgerScreen = (): React.ReactElement => {
         </td>
         {isPlanned ? (
           <td data-launch className="px-3 py-[var(--row-pad)] text-right">
-            {row.entry === null ? (
-              row.kind === 'APORTE' ? (
-                <button
-                  type="button"
-                  className={LAUNCH_PILL}
-                  onClick={() => setLaunchingAporte(row)}
-                >
-                  Lançar
-                </button>
-              ) : null
-            ) : // Previsto se edita; a data decide: hoje ou antes, ele fica lançado.
-            isEntryRow(row) ? (
+            {row.kind === 'TRANSFERENCIA' ? (
+              // Transferência prevista se edita como qualquer transferência; a data decide quando conta.
+              <button
+                type="button"
+                aria-label={`Editar ${row.description}`}
+                className={LAUNCH_PILL}
+                onClick={() => setEditRow(row)}
+              >
+                Editar
+              </button>
+            ) : row.entry ===
+              null ? null : isEntryRow // Previsto se edita; a data decide: hoje ou antes, ele fica lançado.
+              (row) ? (
               <button
                 type="button"
                 aria-label={`Editar ${row.description}`}
@@ -555,7 +484,7 @@ export const LedgerScreen = (): React.ReactElement => {
                 Lançar
               </button>
             )}
-            {skippable(row) === null && !(isEntryRow(row) && canDelete(row)) ? null : (
+            {skippable(row) === null && !canDelete(row) ? null : (
               <span className="ml-1.5 inline-block align-middle">
                 <Menu
                   label={`Ações de ${row.description}`}
@@ -575,7 +504,7 @@ export const LedgerScreen = (): React.ReactElement => {
                             id: 'skip',
                             label: 'Pular este mês',
                             hint: 'o recorrente continua nos próximos meses',
-                            icon: <Icon name="repeat" />,
+                            icon: <Icon name="skip" />,
                             onSelect: () => setSkipping(row),
                           },
                         ]
@@ -593,16 +522,12 @@ export const LedgerScreen = (): React.ReactElement => {
                   id: 'edit',
                   label: 'Editar',
                   icon: <Icon name="pencil" />,
-                  disabled: !isEntryRow(row) && !isInvestmentRow(row),
+                  disabled: !isEntryRow(row) && row.kind !== 'TRANSFERENCIA',
                   hint:
-                    isEntryRow(row) || isInvestmentRow(row)
+                    isEntryRow(row) || row.kind === 'TRANSFERENCIA'
                       ? undefined
                       : 'corrige-se excluindo e lançando de novo',
-                  onSelect: () => {
-                    if (isInvestmentRow(row)) {
-                      entry.openEdit(row.id, row.description.replace(LEG_SUFFIX, ''));
-                    } else setEditRow(row);
-                  },
+                  onSelect: () => setEditRow(row),
                 },
                 ...(canMoveInvoice(row)
                   ? [
@@ -673,12 +598,12 @@ export const LedgerScreen = (): React.ReactElement => {
       onChange: (conta) => setFilters({ ...filters, conta: [...conta] }),
     },
     {
-      id: 'carteira',
-      label: 'Carteira',
-      icon: 'briefcase',
-      options: portfolioList.map((p) => ({ id: p.id, label: p.name })),
-      selected: filters.carteira,
-      onChange: (carteira) => setFilters({ ...filters, carteira: [...carteira] }),
+      id: 'cartao',
+      label: 'Cartão',
+      icon: 'card',
+      options: [...cards].map(([id, label]) => ({ id, label })),
+      selected: filters.cartao,
+      onChange: (cartao) => setFilters({ ...filters, cartao: [...cartao] }),
     },
     {
       id: 'situacao',
@@ -719,21 +644,25 @@ export const LedgerScreen = (): React.ReactElement => {
           onClose={() => setCreating(false)}
         />
       ) : null}
-      {launchingAporte === null ? null : (
+      {editRow === null ||
+      (editRow.entry === null && editRow.kind !== 'TRANSFERENCIA') ? null : (
         <NewEntryModal
           today={today}
           accounts={[...accounts].map(([id, name]) => ({ id, name }))}
-          initialKind="APORTE"
-          prefill={aportePrefill(launchingAporte, today)}
-          onSaved={() => setReload((n) => n + 1)}
-          onClose={() => setLaunchingAporte(null)}
-        />
-      )}
-      {editRow === null || editRow.entry === null ? null : (
-        <NewEntryModal
-          today={today}
-          accounts={[...accounts].map(([id, name]) => ({ id, name }))}
-          editing={{ id: editRow.id, entry: editRow.entry as unknown as EditableEntry }}
+          editing={
+            editRow.kind === 'TRANSFERENCIA'
+              ? {
+                  id: editRow.id,
+                  transfer: {
+                    from_account_id: editRow.account_id ?? '',
+                    to_account_id: editRow.to_account_id ?? '',
+                    amount: editRow.amount ?? '',
+                    date: editRow.date,
+                    note: editRow.note ?? null,
+                  },
+                }
+              : { id: editRow.id, entry: editRow.entry as unknown as EditableEntry }
+          }
           onSaved={() => setReload((n) => n + 1)}
           onClose={() => setEditRow(null)}
         />
@@ -755,16 +684,7 @@ export const LedgerScreen = (): React.ReactElement => {
             label: 'Despesas',
             value: plain(totals.despesas),
             to: totalLink({ kind: 'despesas', month }),
-            caption: 'consumo, sem aportes',
-          },
-          {
-            id: 'aportes',
-            label: 'Aportes',
-            value: plain(totals.aportes),
-            to: totalLink({ kind: 'aportes', month }),
-            caption: isZeroText(totals.previsto.aportes)
-              ? 'despesa financeira'
-              : `despesa financeira · + ${plain(totals.previsto.aportes)} previsto`,
+            caption: `fixas ${plain(totals.despesas_fixas)} · livres ${plain(totals.despesas_livres)}`,
           },
           {
             id: 'saldo',
@@ -778,7 +698,7 @@ export const LedgerScreen = (): React.ReactElement => {
                 {signed(totals.saldo_do_mes)}
               </span>
             ),
-            caption: `sai da conta: ${plain(totals.sai_da_conta)}`,
+            caption: 'receitas − despesas',
           },
           {
             id: 'a-lancar',
@@ -840,7 +760,7 @@ export const LedgerScreen = (): React.ReactElement => {
         {rows.length === 0 && undated.length === 0 ? (
           hasFilters(filters) ? (
             <EmptyPanel
-              message="Nenhuma movimentação encontrada com esses filtros."
+              message="Nenhuma movimentação encontrado com esses filtros."
               actionLabel="Limpar filtros"
               onAction={() => setFilters(EMPTY_FILTERS)}
             />
@@ -877,7 +797,7 @@ export const LedgerScreen = (): React.ReactElement => {
               </Th>
               <Th className="max-md:hidden">Tipo</Th>
               <Th className="max-lg:hidden">Categoria</Th>
-              <Th className="max-xl:hidden">Conta / Carteira</Th>
+              <Th className="max-xl:hidden">Conta / Cartão</Th>
               <Th align="right">Valor (R$)</Th>
               <Th align="right">
                 <span className="sr-only">Ações</span>
@@ -898,7 +818,7 @@ export const LedgerScreen = (): React.ReactElement => {
                   title="Previstos · a lançar"
                   note={`${planned.counter} · efeito líquido ${signed(totals.a_lancar_efeito)}`}
                 />
-                {expandInvestmentLegs(planned.rows).map((row) => renderRow(row, true))}
+                {planned.rows.map((row) => renderRow(row, true))}
               </tbody>
             )}
             {sections.map((section) => {
@@ -909,10 +829,9 @@ export const LedgerScreen = (): React.ReactElement => {
                     tag={section.tag}
                     note={sectionNote(section)}
                   />
-                  {(grouping === 'conta_carteira'
-                    ? section.rows
-                    : expandInvestmentLegs(section.rows)
-                  ).map((row) => renderRow(row, row.situation === 'previsto'))}
+                  {section.rows.map((row) =>
+                    renderRow(row, row.situation === 'previsto'),
+                  )}
                 </tbody>
               );
             })}
@@ -925,11 +844,6 @@ export const LedgerScreen = (): React.ReactElement => {
               {formatRange(range, today as IsoDate)}
             </span>
           </div>
-        ) : grouping === 'conta_carteira' ? (
-          <p className="border-t border-line px-4 py-3 text-[0.8125rem] text-ink-3">
-            O aporte aparece nas duas pontas: saída na conta e entrada na carteira. O
-            total geral não soma os dois lados.
-          </p>
         ) : null}
       </Panel>
       <AlertModal
@@ -972,7 +886,6 @@ export const LedgerScreen = (): React.ReactElement => {
       <BatchDialog
         action={single?.action ?? null}
         chosen={single === null ? [] : [single.row]}
-        linked={single === null ? null : linkedOf(single.row, book.rows)}
         accounts={accounts}
         hidden={hidden}
         onClose={() => setSingle(null)}

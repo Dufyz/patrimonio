@@ -5,7 +5,7 @@ import { fetchAccountNames } from '../../api/book.js';
 import { fetchCardsOverview } from '../../api/cards_overview.js';
 import type { CardRowResource, CardsResource } from '../../api/cards_overview.js';
 import { usePreferences } from '../../components/preferences.js';
-import { Panel } from '../../components/primitives.js';
+import { Button, Panel } from '../../components/primitives.js';
 import { FinTable, Th, THead } from '../../components/table_parts.js';
 import { KindTag, StatusTag } from '../../finance/components/tags.js';
 import { financeRoutes } from '../../finance/lib/routes.js';
@@ -114,13 +114,7 @@ export const CardsScreen = (): React.ReactElement => {
         subtitle={`Todos os cartões · faturas e limites · hoje, ${todayText}`}
         extra={
           <>
-            <button
-              type="button"
-              className="cursor-pointer rounded-control border border-line-2 bg-panel px-3 py-1.5 text-[0.78125rem] hover:bg-panel-2"
-              onClick={() => setCreating(true)}
-            >
-              Novo cartão
-            </button>
+            <Button onClick={() => setCreating(true)}>Novo cartão</Button>
             <HeaderSelect
               label="Cartão"
               current="Todos os cartões"

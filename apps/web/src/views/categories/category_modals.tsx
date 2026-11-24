@@ -17,7 +17,7 @@ import { FormShell } from '../entry/form_shell.js';
 
 /**
  * CAT-03 · Nova, editar e excluir categoria. O tipo só muda em categoria sem
- * lançamentos; excluir categoria em
+ * movimentações; excluir categoria em
  * uso pede o destino e, depois, uma segunda confirmação com a contagem.
  */
 const KIND_OPTIONS = [
@@ -33,7 +33,7 @@ export const CategoryModal = ({
   onClose,
 }: {
   readonly editing?: CategoryItem | undefined;
-  /** Quantos lançamentos a categoria tem: com algum, o tipo fica travado. */
+  /** Quantos movimentações a categoria tem: com algum, o tipo fica travado. */
   readonly entriesTotal: number;
   readonly existing: readonly CategoryItem[];
   readonly onSaved: () => void;

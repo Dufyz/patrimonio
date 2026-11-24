@@ -80,7 +80,7 @@ export const sinceLabel = (date: DateOnly): string => {
 export const entriesLabel = (count: number): string =>
   `${count} ${count === 1 ? 'movimentação' : 'movimentações'}`;
 
-/** A troca de custodiante é fato do livro, mas não um lançamento: não se edita nem se exclui aqui. */
+/** A troca de custodiante é fato do livro, mas não uma movimentação: não se edita nem se exclui aqui. */
 export const isLedgerEntry = (row: StatementRow): boolean =>
   row.kind !== 'custody_transfer';
 
@@ -160,7 +160,7 @@ const ratio = (value: string): string =>
   value.includes('.') ? value.replace(/0+$/, '').replace(/\.$/, '') : value;
 
 /**
- * A frase da coluna Efeito. É o que o lançamento mudou, em palavras que quem
+ * A frase da coluna Efeito. É o que a movimentação mudou, em palavras que quem
  * confere a nota da corretora reconhece: "PM 38,20 → 36,80", "−310,00
  * realizado", "isento de IR". `hidden` é o modo de valores ocultos: o preço
  * médio e o resultado são dinheiro, e a coluna não pode ser a brecha.

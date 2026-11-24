@@ -39,7 +39,7 @@ export type EffectRow = {
 
 const monthLabel = (date: IsoDate): string => formatMonth(date).replace(' de ', '/');
 
-/** Novo lançamento (prancha Modais A e B). `null` enquanto o rascunho não é válido. */
+/** Nova movimentação (prancha Modais A e B). `null` enquanto o rascunho não é válido. */
 export const entryEffect = (
   data: FinanceData,
   draft: EntryDraft,

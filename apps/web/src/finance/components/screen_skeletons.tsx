@@ -58,7 +58,7 @@ const ChartBlock = (): React.ReactElement => (
   </div>
 );
 
-/** Visão geral · Tudo (prancha 1.1): os mesmos painéis, na mesma grade. */
+/** Visão geral (prancha 1.1): os mesmos painéis, na mesma grade. */
 const TudoSkeleton = (): React.ReactElement => (
   <SkeletonRegion label="Carregando Visão geral" className="flex flex-col gap-4">
     <HomeHeader />
@@ -97,7 +97,7 @@ const TudoSkeleton = (): React.ReactElement => (
   </SkeletonRegion>
 );
 
-/** Visão geral · Fluxo (prancha 1.2). */
+/** Visão geral, variação com fluxo (prancha 1.2). */
 const FluxoSkeleton = (): React.ReactElement => (
   <SkeletonRegion label="Carregando Visão geral" className="flex flex-col gap-4">
     <HomeHeader />
@@ -122,9 +122,6 @@ const FluxoSkeleton = (): React.ReactElement => (
         <SkeletonPanel title="Faturas abertas">
           <SkeletonTable rows={3} columns={3} />
         </SkeletonPanel>
-        <SkeletonPanel title="Aportes do mês">
-          <SkeletonTable rows={3} columns={3} />
-        </SkeletonPanel>
       </div>
     </div>
     <SkeletonPanel title="Receitas × despesas">
@@ -134,8 +131,8 @@ const FluxoSkeleton = (): React.ReactElement => (
 );
 
 /**
- * O esqueleto da Visão geral segue o escopo da URL (Tudo ou Fluxo); fora da
- * raiz, as telas de Finanças são "barra + tabela".
+ * O esqueleto da Visão geral aparece só na
+ * raiz; nas outras telas de Finanças o esqueleto é "barra + tabela".
  */
 export const OverviewSkeleton = (): React.ReactElement => {
   const location = globalThis.location as Location | undefined;
@@ -147,7 +144,7 @@ export const OverviewSkeleton = (): React.ReactElement => {
   return scope === 'fluxo' ? <FluxoSkeleton /> : <TudoSkeleton />;
 };
 
-/** Telas "barra de ferramentas + tabela": Lançamentos, Recorrentes, Categorias, Contas, Cartões. */
+/** Telas "barra de ferramentas + tabela": Movimentações, Recorrentes, Categorias, Contas, Cartões. */
 export const TableScreenSkeleton = ({
   label,
   stats = 0,

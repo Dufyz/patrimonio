@@ -84,9 +84,9 @@ describe('cabeçalho padrão de tela', () => {
   it('o selo mostra os previstos pendentes e some quando não há nenhum (NAV-07)', () => {
     const { rerender } = wrap(
       <ScreenHeader
-        title="Lançamentos"
+        title="Movimentações"
         subtitle="x"
-        primary={{ label: 'Lançamento', onClick: () => {}, pending: 3 }}
+        primary={{ label: 'Movimentação', onClick: () => {}, pending: 3 }}
       />,
     );
     expect(screen.getByRole('status', { name: '3 previstos pendentes' })).toBeVisible();
@@ -96,9 +96,9 @@ describe('cabeçalho padrão de tela', () => {
         <PreferencesProvider storage={null}>
           <ShortcutProvider>
             <ScreenHeader
-              title="Lançamentos"
+              title="Movimentações"
               subtitle="x"
-              primary={{ label: 'Lançamento', onClick: () => {}, pending: 0 }}
+              primary={{ label: 'Movimentação', onClick: () => {}, pending: 0 }}
             />
           </ShortcutProvider>
         </PreferencesProvider>
@@ -107,21 +107,23 @@ describe('cabeçalho padrão de tela', () => {
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 
-  it('o botão de lançamento é marcado para sumir no modo só consulta', () => {
+  it('o botão de movimentação é marcado para sumir no modo só consulta', () => {
     wrap(
       <ScreenHeader
-        title="Lançamentos"
+        title="Movimentações"
         subtitle="x"
-        primary={{ label: 'Lançamento', onClick: () => {} }}
+        primary={{ label: 'Movimentação', onClick: () => {} }}
       />,
     );
     expect(
-      screen.getByRole('button', { name: /Lançamento/ }).closest('[data-launch]'),
+      screen.getByRole('button', { name: /Movimentação/ }).closest('[data-launch]'),
     ).not.toBeNull();
   });
 
-  it('telas sem lançamento, como Configurações, omitem o botão', () => {
+  it('telas sem movimentação, como Configurações, omitem o botão', () => {
     wrap(<ScreenHeader title="Configurações" subtitle="x" />);
-    expect(screen.queryByRole('button', { name: /Lançamento/ })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /Movimentação/ }),
+    ).not.toBeInTheDocument();
   });
 });

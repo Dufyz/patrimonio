@@ -11,7 +11,6 @@ import {
   deleteEffect,
   deletePath,
   moveBody,
-  linkedOf,
   recategorizeBody,
   skippable,
 } from './ledger_batch.js';
@@ -27,12 +26,6 @@ const row = (over: Partial<BookRowResource>): BookRowResource => ({
   to_account_id: null,
   card_id: null,
   category_id: 'c1',
-  portfolio_id: null,
-  asset_id: null,
-  asset_class: null,
-  quantity: null,
-  unit_price: null,
-  fees: null,
   entry: {
     kind: 'despesa',
     description: 'Mercado',
@@ -42,7 +35,6 @@ const row = (over: Partial<BookRowResource>): BookRowResource => ({
     status: 'lancada',
     payments: [{ source_type: 'conta', source_id: 'a1' }],
   },
-  event_id: null,
   ...over,
 });
 
@@ -50,7 +42,6 @@ describe('LAN-08 · lote', () => {
   it('cada tipo tem a sua rota de exclusão; pagamento de fatura não tem', () => {
     expect(deletePath(row({}))).toBe('/api/finance/entries/r1');
     expect(deletePath(row({ kind: 'TRANSFERENCIA' }))).toBe('/api/finance/transfers/r1');
-    expect(deletePath(row({ kind: 'APORTE' }))).toBe('/api/transactions/r1');
     expect(deletePath(row({ kind: 'PAGAMENTO_FATURA' }))).toBeNull();
     expect(canDelete(row({ kind: 'PAGAMENTO_FATURA' }))).toBe(false);
   });
@@ -65,7 +56,7 @@ describe('LAN-08 · lote', () => {
     ).toBe('1000.35');
   });
 
-  it('recategorizar troca só a categoria e mantém o resto do lançamento', () => {
+  it('recategorizar troca só a categoria e mantém o resto da movimentação', () => {
     const body = recategorizeBody(row({}), 'c2');
     expect(body).toMatchObject({
       kind: 'despesa',
@@ -190,20 +181,5 @@ describe('LAN-07.4 · pular este mês', () => {
   it('previsto avulso e lançado não têm o que pular', () => {
     expect(skippable(planned(null))).toBeNull();
     expect(skippable(row({}))).toBeNull();
-  });
-});
-
-describe('RN-U6 · o outro lado do resgate', () => {
-  const resgate = row({ id: 'x1', kind: 'RESGATE', event_id: 'ev1' });
-  const despesa = row({ id: 'x2', kind: 'DESPESA', event_id: 'ev1' });
-
-  it('cada lado acha o outro pelo mesmo event_id', () => {
-    expect(linkedOf(resgate, [resgate, despesa])?.id).toBe('x2');
-    expect(linkedOf(despesa, [resgate, despesa])?.id).toBe('x1');
-  });
-
-  it('linha sem ligação, ou com o par fora da lista, não tem outro lado', () => {
-    expect(linkedOf(row({}), [resgate, despesa])).toBeNull();
-    expect(linkedOf(resgate, [resgate])).toBeNull();
   });
 });

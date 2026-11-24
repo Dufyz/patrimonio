@@ -11,7 +11,6 @@ const zero = {
   despesas: '0',
   despesas_fixas: '0',
   despesas_livres: '0',
-  aportes: '0',
 };
 
 type FixtureRow = { date: string; situation: string; [k: string]: unknown };
@@ -64,7 +63,6 @@ const book = {
       unit_price: null,
       fees: null,
       entry: null,
-      event_id: null,
     },
     {
       id: '2',
@@ -84,7 +82,6 @@ const book = {
       unit_price: null,
       fees: null,
       entry: {},
-      event_id: null,
     },
   ],
   next_cursor: null,
@@ -93,7 +90,6 @@ const book = {
     despesas: '0',
     despesas_fixas: '0',
     despesas_livres: '0',
-    aportes: '0',
     saldo_do_mes: '5000',
     sai_da_conta: '0',
     a_lancar_efeito: '-1500',
@@ -103,10 +99,8 @@ const book = {
       despesas: '1500',
       despesas_fixas: '0',
       despesas_livres: '1500',
-      aportes: '0',
       saldo_do_mes: '3500',
     },
-    taxa_aporte: { lancada: null, prevista: null },
     a_lancar: 2,
   },
   count: 1,
@@ -130,7 +124,7 @@ describe('LedgerScreen', () => {
     );
     await waitFor(() => expect(screen.getByText('Salário')).toBeTruthy());
     expect(screen.getByText('Quarta, 11/11')).toBeTruthy();
-    expect(screen.getByText(/1 lançamento/)).toBeTruthy();
+    expect(screen.getByText(/1 movimentação/)).toBeTruthy();
     expect(
       screen.getByRole('button', { name: /Remover filtro Busca: zzz/ }),
     ).toBeTruthy();
@@ -168,7 +162,6 @@ describe('LedgerScreen', () => {
     expect(href('Despesas')).toBe(
       '/lancamentos?tipo=DESPESA&situacao=lancado&mes=2026-10',
     );
-    expect(href('Aportes')).toBe('/lancamentos?tipo=APORTE&situacao=lancado&mes=2026-10');
     expect(href('Ainda a lançar')).toBe('/lancamentos?situacao=previsto&mes=2026-10');
     // O período da URL é o que a tela pede ao livro.
     expect(fetchMock.mock.calls.some((c) => JSON.stringify(c).includes('2026-10'))).toBe(
@@ -186,7 +179,7 @@ describe('LedgerScreen', () => {
     );
   };
 
-  it('vazio sem filtros oferece Novo lançamento', async () => {
+  it('vazio sem filtros oferece Nova movimentação', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(
@@ -196,9 +189,9 @@ describe('LedgerScreen', () => {
     );
     wrap();
     await waitFor(() =>
-      expect(screen.getByText('Nenhum lançamento no período')).toBeTruthy(),
+      expect(screen.getByText('Nenhuma movimentação no período')).toBeTruthy(),
     );
-    expect(screen.getByRole('button', { name: 'Novo lançamento' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Nova movimentação' })).toBeTruthy();
   });
 
   it('erro mostra Tentar novamente e recarrega', async () => {
@@ -253,7 +246,7 @@ describe('LedgerScreen', () => {
     await waitFor(() => expect(screen.getByText('Salário')).toBeTruthy());
     fireEvent.click(screen.getByLabelText('Selecionar Salário'));
     fireEvent.click(screen.getByRole('button', { name: 'Excluir' }));
-    expect(screen.getByText(/1 lançamento · valor total/)).toBeTruthy();
+    expect(screen.getByText(/1 movimentação · valor total/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Excluir', hidden: false }));
     await waitFor(() => expect(calls).toEqual(['/api/finance/entries/1']));
   });
@@ -275,7 +268,7 @@ describe('LedgerScreen', () => {
     expect(screen.queryByRole('button', { name: 'Ações de Aluguel' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Ações de Salário' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Excluir' }));
-    expect(screen.getByText(/1 lançamento · valor total/)).toBeTruthy();
+    expect(screen.getByText(/1 movimentação · valor total/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Excluir' }));
     await waitFor(() => expect(calls).toEqual(['/api/finance/entries/1']));
   });
@@ -359,55 +352,6 @@ describe('LedgerScreen', () => {
       expect(posted).toEqual([
         { url: '/api/finance/recurrings/rec1/skip', body: '{"month":"2020-01"}' },
       ]),
-    );
-  });
-
-  it('RN-U6: excluir o resgate pergunta pela despesa ligada e apaga as duas', async () => {
-    const calls: string[] = [];
-    const linked = {
-      ...book,
-      rows: [
-        {
-          ...book.rows[0],
-          id: 'rg1',
-          kind: 'RESGATE',
-          description: 'Resgate CDB',
-          event_id: 'ev1',
-          entry: null,
-        },
-        {
-          ...book.rows[0],
-          id: 'ds1',
-          kind: 'DESPESA',
-          description: 'Conserto do carro',
-          event_id: 'ev1',
-          entry: null,
-        },
-      ],
-    };
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (url: string, init?: RequestInit) => {
-        if (init?.method === 'DELETE') {
-          calls.push(String(url));
-          return new Response(null, { status: 204 });
-        }
-        return new Response(stringifyBook(linked), { status: 200 });
-      }),
-    );
-    wrap();
-    await waitFor(() => expect(screen.getByText('Resgate CDB')).toBeTruthy());
-
-    fireEvent.click(screen.getByRole('button', { name: 'Ações de Resgate CDB' }));
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Excluir' }));
-
-    expect(
-      screen.getByText(/Excluir também a despesa ligada: Conserto do carro/),
-    ).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Excluir' }));
-
-    await waitFor(() =>
-      expect(calls).toEqual(['/api/transactions/rg1', '/api/finance/entries/ds1']),
     );
   });
 
@@ -534,7 +478,7 @@ describe('LedgerScreen', () => {
     await waitFor(() => expect(screen.getByText('Salário')).toBeTruthy());
     fireEvent.click(screen.getByRole('button', { name: 'Ações de Salário' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Editar' }));
-    expect(await screen.findByText('Editar lançamento')).toBeTruthy();
+    expect(await screen.findByText('Editar movimentação')).toBeTruthy();
     expect((screen.getByDisplayValue('Salário') as HTMLInputElement).value).toBe(
       'Salário',
     );

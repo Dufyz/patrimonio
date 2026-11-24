@@ -5,7 +5,7 @@ import { parseAmountInput } from './positions.js';
 /**
  * A importação de planilha: lê o CSV no navegador e entrega linhas validadas.
  * Nada aqui fala com a api nem soma dinheiro — o texto vira campo, e o campo
- * vira o corpo de um lançamento comum, que a api valida e grava como qualquer
+ * vira o corpo de uma movimentação comum, que a api valida e grava como qualquer
  * outro.
  */
 

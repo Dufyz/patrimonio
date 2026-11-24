@@ -4,8 +4,8 @@ import { KindTag } from '../../finance/components/tags.js';
 import { cn } from '../../lib/cn.js';
 
 /**
- * As peças visuais da tela Lançamentos (pranchas 2.1 a 2.3): a etiqueta do tipo,
- * o filtro em menu e a coluna "Conta / Carteira". Nenhuma delas calcula valor.
+ * As peças visuais da tela Movimentações (pranchas 2.1 a 2.3): a etiqueta do tipo,
+ * o filtro em menu e a coluna "Conta / Cartão". Nenhuma delas calcula valor.
  */
 
 export const KIND_LABEL: Readonly<Record<BookRowResource['kind'], string>> = {
@@ -13,10 +13,6 @@ export const KIND_LABEL: Readonly<Record<BookRowResource['kind'], string>> = {
   DESPESA: 'Despesa',
   TRANSFERENCIA: 'Transferência',
   PAGAMENTO_FATURA: 'Pag. de fatura',
-  APORTE: 'Aporte',
-  RESGATE: 'Resgate',
-  PROVENTO: 'Provento',
-  EVENTO: 'Evento',
 };
 
 /** O nome inteiro do tipo, para filtros e chips (a etiqueta da linha é abreviada). */
@@ -30,10 +26,6 @@ const SOLID: Readonly<Record<BookRowResource['kind'], string>> = {
   DESPESA: 'bg-negative-soft text-negative',
   TRANSFERENCIA: 'bg-type-cash text-type-cash-ink',
   PAGAMENTO_FATURA: 'bg-type-move text-type-move-ink',
-  APORTE: 'bg-type-buy text-type-buy-ink',
-  RESGATE: 'bg-type-sell text-type-sell-ink',
-  PROVENTO: 'bg-type-income text-type-income-ink',
-  EVENTO: 'border border-line-2 text-ink-2',
 };
 
 /** Lançado: pastilha cheia. Previsto: só o contorno tracejado (a mesma regra das outras telas). */
@@ -73,18 +65,13 @@ type PaymentLike = {
 export type PartyNames = {
   readonly account: (id: string) => string | null;
   readonly card: (id: string) => string | null;
-  readonly portfolio: (id: string) => string | null;
   readonly source: (id: string) => string | null;
   /** Valor sem moeda, com o sinal de saída, já respeitando "ocultar valores". */
   readonly out: (value: string) => string;
 };
 
-/** O código do ativo, sempre a última palavra da descrição ("Provento DIVO11"). */
-const tickerOf = (row: BookRowResource): string =>
-  row.description.split(' ').at(-1) ?? row.description;
-
 /**
- * A coluna "Conta / Carteira": de onde sai e para onde vai, na ordem do dinheiro.
+ * A coluna "Conta / Cartão": de onde sai e para onde vai, na ordem do dinheiro.
  * Despesa paga em duas origens lista as duas, cada uma com a sua parte.
  */
 export const PartiesCell = ({
@@ -96,8 +83,6 @@ export const PartiesCell = ({
 }): React.ReactElement => {
   const account = (id: string | null): string =>
     id === null ? '—' : (names.account(id) ?? names.card(id) ?? '—');
-  const portfolio =
-    row.portfolio_id === null ? '—' : (names.portfolio(row.portfolio_id) ?? '—');
 
   switch (row.kind) {
     case 'DESPESA': {
@@ -138,32 +123,6 @@ export const PartiesCell = ({
           {account(row.card_id)}
         </span>
       );
-    case 'APORTE':
-      return (
-        <span>
-          {account(row.account_id)}
-          <Arrow />
-          {portfolio}
-        </span>
-      );
-    case 'RESGATE':
-      return (
-        <span>
-          {portfolio}
-          <Arrow />
-          {account(row.account_id)}
-        </span>
-      );
-    case 'PROVENTO':
-      return (
-        <span>
-          {tickerOf(row)}
-          <Arrow />
-          {account(row.account_id)}
-        </span>
-      );
-    case 'EVENTO':
-      return <span>{portfolio}</span>;
     case 'RECEITA':
       return <span>{account(row.account_id)}</span>;
   }

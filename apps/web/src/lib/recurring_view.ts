@@ -7,21 +7,16 @@ import { fromCents, toCents } from './projection_view.js';
  * O percentual do bloco e o resultado mensal consideram só o que está ativo e
  * visível (RN-U10), e os percentuais, em décimos, somam exatamente 1000.
  */
-export type RecurringKind = 'receita' | 'despesa' | 'aporte';
+export type RecurringKind = 'receita' | 'despesa' | 'transferencia';
 
 export type RecurringResource = {
   readonly id: string;
   readonly name: string;
   readonly kind: RecurringKind;
   readonly category_id: string | null;
-  readonly portfolio_id?: string | null | undefined;
-  readonly asset_id?: string | null | undefined;
   readonly source: { readonly type: 'conta' | 'cartao'; readonly id: string };
-  readonly second_source: {
-    readonly type: 'conta' | 'cartao';
-    readonly id: string;
-  } | null;
-  readonly covers_up_to: string | null;
+  /** Só transferência: a conta de destino. */
+  readonly to_account_id?: string | null | undefined;
   readonly note?: string | null | undefined;
   readonly day: number;
   readonly mode: 'manual' | 'automatico';
@@ -35,10 +30,14 @@ export type RecurringResource = {
 export const KIND_LABEL: Readonly<Record<RecurringKind, string>> = {
   receita: 'Receitas',
   despesa: 'Despesas',
-  aporte: 'Aportes',
+  transferencia: 'Transferências',
 };
 
-export const KIND_ORDER: readonly RecurringKind[] = ['receita', 'despesa', 'aporte'];
+export const KIND_ORDER: readonly RecurringKind[] = [
+  'receita',
+  'despesa',
+  'transferencia',
+];
 
 export type RecurringFilters = {
   readonly q: string;
@@ -166,7 +165,7 @@ export type RecurringGroup = {
 };
 
 /**
- * Os blocos da tabela. Por tipo, a ordem é Receitas, Despesas, Aportes; nos
+ * Os blocos da tabela. Por tipo, a ordem é Receitas, Despesas; nos
  * outros agrupamentos, alfabética. Bloco vazio não aparece.
  */
 export const groupRecurrings = (
@@ -186,11 +185,7 @@ export const groupRecurrings = (
   for (const item of items) {
     if (by === 'tipo') put(item.kind, KIND_LABEL[item.kind], item);
     else if (by === 'categoria') {
-      put(
-        item.category_id ?? 'aporte',
-        item.category_id === null ? 'Aportes' : names.category(item.category_id),
-        item,
-      );
+      put(item.category_id ?? 'sem-categoria', names.category(item.category_id), item);
     } else put(item.source.id, names.source(item.source.id), item);
   }
 

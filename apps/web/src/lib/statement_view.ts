@@ -27,7 +27,7 @@ export const newestFirst = (
 ): readonly StatementLineResource[] => [...lines].reverse();
 
 const TYPE_LABEL: Readonly<Record<string, string>> = {
-  lancamento: 'Lançamento',
+  lancamento: 'Movimentação',
   fatura: 'Fatura',
   transferencia_entrada: 'Transferência',
   transferencia_saida: 'Transferência',

@@ -20,8 +20,8 @@ import { EmptyPanel, PanelError, PanelLoading } from './states.js';
 
 /**
  * VGR-10 · Despesas por categoria, lidas do servidor: só lançados, da maior
- * para a menor, e o total é o mesmo de Despesas na cascata e em Lançamentos.
- * Aporte não é categoria de despesa.
+ * para a menor, e o total é o mesmo de Despesas na cascata e em Movimentações.
+ * Investimentos é uma categoria de despesa como as outras.
  */
 
 export const DespesasCategoriaServerPanel = ({

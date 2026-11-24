@@ -22,7 +22,7 @@ const from = invoiceKeyOf(card, entry.date);
 const to = shiftInvoice(from, 1);
 
 describe('mover de fatura', () => {
-  it('muda a fatura do lançamento sem mudar a data', () => {
+  it('muda a fatura da movimentação sem mudar a data', () => {
     const original = invoiceLines(data, card, from).find((l) => l.id === entry.id);
     expect(original).toBeDefined();
     const moved = moveToInvoice(data, 'entry', entry.id, card.id, to);
@@ -55,7 +55,7 @@ describe('mover de fatura', () => {
   });
 });
 
-describe('estorno ligado ao lançamento', () => {
+describe('estorno ligado à movimentação', () => {
   it('marca a linha original como estornada', () => {
     const draft = {
       ...emptyCreditDraft(SEED_REFERENCE_DATE),

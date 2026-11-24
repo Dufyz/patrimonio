@@ -18,11 +18,12 @@ import {
 import { KindSelect } from '../ledger/kind_select.js';
 import type { ModalKind } from '../../lib/ledger_entry_form.js';
 import { FormShell } from '../entry/form_shell.js';
+import { normalizeMoney } from '../../lib/money_mask.js';
 
 /**
- * REC-03 · Novo e editar recorrente. Aporte não tem categoria, só tem conta de
- * origem e é sempre manual; receita e despesa têm categoria e, na despesa, até
- * duas fontes. O valor é fixo no modo automático e estimativa no manual.
+ * REC-03 · Novo e editar recorrente. Receita e despesa têm categoria e uma
+ * origem; o valor é fixo no modo automático e estimativa no manual. Transferência é conta → conta, sem categoria: fica prevista até o dia
+ * e acontece sozinha. Aporte é despesa na categoria Investimentos.
  */
 export type SourceOption = {
   /** `conta:<id>` ou `cartao:<id>`. */
@@ -35,29 +36,25 @@ type Draft = {
   readonly name: string;
   readonly kind: RecurringKind;
   readonly categoryId: string;
-  readonly portfolioId: string;
   readonly source: string;
-  readonly secondSource: string;
-  readonly coversUpTo: string;
+  /** Só transferência: a conta de destino (`conta:<id>`). */
+  readonly toAccount: string;
   readonly day: string;
   readonly mode: 'manual' | 'automatico';
   readonly amount: string;
   readonly note: string;
 };
 
-// Aporte não é recorrente: o valor investido sai como despesa (categoria) e a
-// compra de ativos se lança em Posições. O recorrente de aporte que já existir
-// ainda abre para edição.
-const KINDS: readonly RecurringKind[] = ['receita', 'despesa'];
+const KINDS: readonly RecurringKind[] = ['receita', 'despesa', 'transferencia'];
 const KIND_SUBTITLE: Readonly<Record<RecurringKind, string>> = {
   receita: 'Receita · entra todo mês em uma conta',
   despesa: 'Despesa · sai todo mês de uma conta ou cartão',
-  aporte: 'Aporte · conta → carteira, confirmado mês a mês',
+  transferencia: 'Transferência · todo mês de uma conta para outra',
 };
 const KIND_NAME: Readonly<Record<RecurringKind, string>> = {
   receita: 'receita',
   despesa: 'despesa',
-  aporte: 'aporte',
+  transferencia: 'transferência',
 };
 
 const DAYS = Array.from({ length: 31 }, (_, index) => ({
@@ -145,14 +142,12 @@ const draftOf = (recurring: RecurringResource | undefined): Draft => ({
 export const RecurringModal = ({
   editing,
   categories,
-  portfolios,
   sources,
   onSaved,
   onClose,
 }: {
   readonly editing?: RecurringResource | undefined;
   readonly categories: readonly FinanceCategoryResource[];
-  readonly portfolios: readonly { readonly id: string; readonly name: string }[];
   readonly sources: readonly SourceOption[];
   readonly onSaved: () => void;
   readonly onClose: () => void;
@@ -166,11 +161,27 @@ export const RecurringModal = ({
   const set = <K extends keyof Draft>(key: K, value: Draft[K]): void =>
     setDraft((d) => ({ ...d, [key]: value }));
 
-  const aporte = draft.kind === 'aporte';
   const accountOnly = sources.filter((s) => !s.isCard);
-  const available = aporte ? accountOnly : sources;
+  const available = sources;
   const kindCategories = categories.filter(
     (c) => !c.archived && c.kind === (draft.kind === 'receita' ? 'receita' : 'despesa'),
+  );
+
+  const transfer = draft.kind === 'transferencia';
+  const amountField = (
+    <Field
+      label={draft.mode === 'manual' && !transfer ? 'Valor estimado' : 'Valor'}
+      error={shown.amount}
+    >
+      {(p) => (
+        <MoneyInput
+          {...p}
+          invalid={p['aria-invalid']}
+          value={draft.amount}
+          onChange={(e) => set('amount', e.target.value)}
+        />
+      )}
+    </Field>
   );
 
   const submit = async (): Promise<void> => {
@@ -213,10 +224,7 @@ export const RecurringModal = ({
           {(p) => (
             <KindSelect
               id={p.id}
-              kinds={(draft.kind === 'aporte'
-                ? [...KINDS, 'aporte' as const]
-                : KINDS
-              ).map((k) => k.toUpperCase() as ModalKind)}
+              kinds={KINDS.map((k) => k.toUpperCase() as ModalKind)}
               value={draft.kind.toUpperCase() as ModalKind}
               onChange={(next) => {
                 const kind = next.toLowerCase() as RecurringKind;
@@ -249,19 +257,8 @@ export const RecurringModal = ({
               />
             )}
           </Field>
-          {aporte ? (
-            <Field label="Carteira" error={shown.portfolio}>
-              {(p) => (
-                <Select
-                  {...p}
-                  invalid={p['aria-invalid']}
-                  placeholder="Escolha a carteira"
-                  options={portfolios}
-                  value={draft.portfolioId}
-                  onChange={(e) => set('portfolioId', e.target.value)}
-                />
-              )}
-            </Field>
+          {transfer ? (
+            amountField
           ) : (
             <Field label="Categoria" error={shown.category}>
               {(p) => (
@@ -284,130 +281,97 @@ export const RecurringModal = ({
               invalid={p['aria-invalid']}
               value={draft.name}
               placeholder={
-                aporte
-                  ? 'Aporte mensal'
-                  : draft.kind === 'receita'
-                    ? 'Salário'
+                draft.kind === 'receita'
+                  ? 'Salário'
+                  : transfer
+                    ? 'Gasto livre do mês'
                     : 'Aluguel'
               }
               onChange={(e) => set('name', e.target.value)}
             />
           )}
         </Field>
-        <div className="grid grid-cols-2 gap-4">
-          <Field
-            label={
-              aporte
-                ? 'Conta de origem'
-                : draft.kind === 'receita'
-                  ? 'Conta de destino'
-                  : 'Pago com'
-            }
-            error={shown.source}
-          >
-            {(p) => (
-              <Select
-                {...p}
-                invalid={p['aria-invalid']}
-                placeholder={
-                  draft.kind === 'despesa'
-                    ? 'Escolha a conta ou o cartão'
-                    : 'Escolha a conta'
-                }
-                options={(draft.kind === 'despesa' ? available : accountOnly).map(
-                  (s) => ({
-                    id: s.id,
-                    name: s.isCard
-                      ? `${s.name.replace(/ \(cartão\)$/u, '')} · cartão`
-                      : s.name,
-                  }),
-                )}
-                value={draft.source}
-                onChange={(e) => set('source', e.target.value)}
-              />
-            )}
-          </Field>
-          <Field
-            label={
-              draft.mode === 'manual' || aporte ? 'Valor estimado (R$)' : 'Valor (R$)'
-            }
-            error={shown.amount}
-          >
-            {(p) => (
-              <MoneyInput
-                {...p}
-                symbol=""
-                invalid={p['aria-invalid']}
-                value={draft.amount}
-                onChange={(e) => set('amount', e.target.value)}
-              />
-            )}
-          </Field>
-        </div>
-        {draft.kind === 'despesa' ? (
+        {transfer ? (
+          <div className="grid grid-cols-2 gap-4">
+            <Field label="Origem" error={shown.source}>
+              {(p) => (
+                <Select
+                  {...p}
+                  invalid={p['aria-invalid']}
+                  placeholder="Escolha a conta"
+                  options={accountOnly}
+                  value={draft.source}
+                  onChange={(e) => set('source', e.target.value)}
+                />
+              )}
+            </Field>
+            <Field label="Destino" error={shown.toAccount}>
+              {(p) => (
+                <Select
+                  {...p}
+                  invalid={p['aria-invalid']}
+                  placeholder="Escolha a conta"
+                  options={accountOnly.filter((s) => s.id !== draft.source)}
+                  value={draft.toAccount}
+                  onChange={(e) => set('toAccount', e.target.value)}
+                />
+              )}
+            </Field>
+          </div>
+        ) : (
           <div className="grid grid-cols-2 gap-4">
             <Field
-              label="Divisão"
-              hint={
-                draft.secondSource === ''
-                  ? 'Opcional: parte em outra conta ou cartão.'
-                  : undefined
-              }
+              label={draft.kind === 'receita' ? 'Conta de destino' : 'Pago com'}
+              error={shown.source}
             >
               {(p) => (
                 <Select
                   {...p}
-                  invalid={false}
-                  placeholder="Não dividir"
-                  options={available
-                    .filter((s) => s.id !== draft.source)
-                    .map((s) => ({ id: s.id, name: `Dividir com ${s.name}` }))}
-                  value={draft.secondSource}
-                  onChange={(e) => set('secondSource', e.target.value)}
+                  invalid={p['aria-invalid']}
+                  placeholder={
+                    draft.kind === 'despesa'
+                      ? 'Escolha a conta ou o cartão'
+                      : 'Escolha a conta'
+                  }
+                  options={(draft.kind === 'despesa' ? available : accountOnly).map(
+                    (s) => ({
+                      id: s.id,
+                      name: s.isCard
+                        ? `${s.name.replace(/ \(cartão\)$/u, '')} · cartão`
+                        : s.name,
+                    }),
+                  )}
+                  value={draft.source}
+                  onChange={(e) => set('source', e.target.value)}
                 />
               )}
             </Field>
-            {draft.secondSource === '' ? null : (
-              <Field
-                label="A primeira origem cobre até (R$)"
-                error={shown.covers}
-                hint="O resto sai da segunda."
-              >
-                {(p) => (
-                  <MoneyInput
-                    {...p}
-                    symbol=""
-                    invalid={p['aria-invalid']}
-                    value={draft.coversUpTo}
-                    onChange={(e) => set('coversUpTo', e.target.value)}
-                  />
-                )}
-              </Field>
-            )}
+            {amountField}
           </div>
-        ) : null}
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <Toggle
-            label="Lançar sozinho no dia"
-            checked={!aporte && draft.mode === 'automatico'}
-            disabled={aporte}
-            onChange={(on) => set('mode', on ? 'automatico' : 'manual')}
-          />
-          <span className="text-[0.8125rem] text-ink-2">
-            Situação:{' '}
-            <span className="font-semibold text-ink">
-              {!aporte && draft.mode === 'automatico' ? 'Lançado no dia' : 'Previsto'}
+        )}
+        {transfer ? null : (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <Toggle
+              label="Lançar sozinho no dia"
+              checked={draft.mode === 'automatico'}
+              onChange={(on) => set('mode', on ? 'automatico' : 'manual')}
+            />
+            <span className="text-[0.8125rem] text-ink-2">
+              Situação:{' '}
+              <span className="font-semibold text-ink">
+                {draft.mode === 'automatico' ? 'Lançado no dia' : 'Previsto'}
+              </span>
             </span>
-          </span>
-        </div>
+          </div>
+        )}
         <NoteField
           value={draft.note}
           placeholder="Detalhes que não cabem na descrição"
           onChange={(note) => set('note', note)}
         />
         <Callout tone="info">
-          {aporte
-            ? `Todo dia ${draft.day} nasce um aporte previsto; você confirma com ativo, quantidade e preço. Aporte é despesa financeira: o patrimônio não muda.`
+          {transfer
+            ? `Todo dia ${draft.day} a transferência fica prevista e acontece sozinha no dia, sem precisar lançar. Não é receita nem despesa: os totais não mudam. Dá para pular um mês ou pausar.`
             : draft.mode === 'automatico'
               ? `Todo dia ${draft.day} a movimentação entra sozinha, com o valor fixo. Dá para pular um mês ou pausar.`
               : `Todo dia ${draft.day} nasce um previsto com o valor estimado; ao lançar, você confirma o valor real.`}

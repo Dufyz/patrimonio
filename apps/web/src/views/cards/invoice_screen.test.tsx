@@ -54,6 +54,15 @@ const body = {
   payments: [{ id: 'p1', date: '2026-11-10', account_id: 'a1', amount: '550.05' }],
   months: ['2026-10', '2026-11'],
   unpaid_months: ['2026-10', '2026-11'],
+  invoices: [
+    { month: '2026-11', status: 'aberta', total: '550.05' },
+    { month: '2026-10', status: 'paga', total: '300.00' },
+  ],
+  limit: { total: '5000.00', used: '550.05', available: '4449.95', percent: 11 },
+  purchases: { count: 1, from: '2026-11-02', to: '2026-11-02' },
+  largest_category: null,
+  payable: null,
+  as_of: '2026-11-18',
 };
 
 const calls: { url: string; method: string; body?: string }[] = [];
@@ -97,24 +106,18 @@ describe('InvoiceScreen · CRT-04/05', () => {
   it('resumo, blocos na ordem, bloco vazio e total da fatura', async () => {
     mount();
     await screen.findByText('Mercado');
-    expect(
-      screen.getByText(
-        /compras de 06\/10 a 05\/11 · fecha em 05\/11 · vence em 15\/11 · paga com Itaú Unibanco/,
-      ),
-    ).toBeTruthy();
-    const groups = screen
-      .getAllByRole('rowheader')
-      .filter(
-        (h) =>
-          h.getAttribute('scope') === 'rowgroup' ||
-          /Compras do período|Parcelas|Créditos|Encargos/.test(h.textContent ?? ''),
-      );
-    expect(groups.map((g) => g.textContent)).toEqual([
+    expect(screen.getByText(/fecha em 05\/11 · vence 15\/11/)).toBeTruthy();
+    const groups = [
       'Compras do período',
       'Parcelas de compras anteriores',
       'Créditos e ajustes',
       'Encargos',
-    ]);
+    ].map((label) => screen.getAllByText(label)[0] as HTMLElement);
+    const order = groups.map((g) => g.compareDocumentPosition(groups[0] as HTMLElement));
+    expect(
+      order.slice(1).every((o) => (o & Node.DOCUMENT_POSITION_PRECEDING) !== 0),
+    ).toBe(true);
+    expect(screen.getByText('Faturas')).toBeTruthy();
     expect(screen.getByText('nenhum nesta fatura')).toBeTruthy();
     expect(screen.getByText('Total da fatura').closest('tr')?.textContent).toContain(
       '550,05',
@@ -143,6 +146,22 @@ describe('InvoiceScreen · CRT-04/05', () => {
     );
     expect((screen.getByLabelText('Fatura anterior') as HTMLButtonElement).disabled).toBe(
       false,
+    );
+  });
+});
+
+describe('InvoiceScreen · edição', () => {
+  it('Editar na linha de compra busca a movimentação no livro pelo cartão', async () => {
+    mount();
+    await screen.findByText('Mercado');
+    fireEvent.click(screen.getByRole('button', { name: 'Ações de Mercado' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Editar' }));
+    await vi.waitFor(() =>
+      expect(
+        calls.some(
+          (c) => c.url.includes('/api/finance/book') && c.url.includes('cartao=c1'),
+        ),
+      ).toBe(true),
     );
   });
 });

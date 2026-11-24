@@ -3,7 +3,6 @@ import { Link } from 'react-router';
 
 import { fetchBook, fetchCardNames, fetchCategoryOptions } from '../../api/book.js';
 import type { CategoryOption } from '../../api/book.js';
-import { usePortfolios } from '../../components/portfolios_provider.js';
 import { Money } from '../../components/number.js';
 import { Panel } from '../../components/primitives.js';
 import { FinTable, Th, THead } from '../../components/table_parts.js';
@@ -36,7 +35,6 @@ export const RecentMovements = ({
       fetchBook({ from: since, to: today, situacao: ['lancado'], limit: SHOWN }, signal),
     [since, today],
   );
-  const { portfolios } = usePortfolios();
   const [categories, setCategories] = useState<readonly CategoryOption[]>([]);
   const [cards, setCards] = useState<ReadonlyMap<string, string>>(new Map());
   useEffect(() => {
@@ -51,7 +49,6 @@ export const RecentMovements = ({
   const names: PartyNames = {
     account: (id) => accounts.get(id) ?? null,
     card: (id) => cards.get(id) ?? null,
-    portfolio: (id) => portfolios.find((p) => p.id === id)?.name ?? null,
     source: (id) => accounts.get(id) ?? cards.get(id) ?? null,
     out: (value) => `−${value.replace('-', '')}`,
   };
@@ -76,7 +73,7 @@ export const RecentMovements = ({
           <Th>Descrição</Th>
           <Th>Tipo</Th>
           <Th className="max-lg:hidden">Categoria</Th>
-          <Th className="max-xl:hidden">Conta / Carteira</Th>
+          <Th className="max-xl:hidden">Conta / Cartão</Th>
           <Th align="right">Valor (R$)</Th>
         </THead>
         <tbody>
@@ -105,15 +102,7 @@ export const RecentMovements = ({
                   <PartiesCell row={row} names={names} />
                 </td>
                 <td className="tabular px-3 py-[var(--row-pad)] text-right font-medium">
-                  <span
-                    className={
-                      row.kind === 'RECEITA' || row.kind === 'PROVENTO'
-                        ? 'text-positive'
-                        : row.kind === 'APORTE'
-                          ? 'text-accent'
-                          : ''
-                    }
-                  >
+                  <span className={row.kind === 'RECEITA' ? 'text-positive' : ''}>
                     {sign === '' ? null : (
                       <span aria-hidden="true">{sign === '-' ? '−' : '+'}</span>
                     )}

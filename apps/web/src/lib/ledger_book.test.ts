@@ -3,14 +3,10 @@ import { describe, expect, it } from 'vitest';
 import type { BookRowResource } from '@patrimonio/contracts';
 
 import {
-  assetTarget,
   balanceOf,
   dayLabel,
-  batchOnlyDelete,
-  detailOf,
   exportRows,
   sectionsOfGroups,
-  visibleRows,
   overdueNote,
   plannedSection,
   postedBalance,
@@ -29,14 +25,7 @@ const row = (over: Partial<BookRowResource>): BookRowResource => ({
   to_account_id: null,
   card_id: null,
   category_id: null,
-  portfolio_id: null,
-  asset_id: null,
-  asset_class: null,
-  quantity: null,
-  unit_price: null,
-  fees: null,
   entry: null,
-  event_id: null,
   ...over,
 });
 
@@ -48,8 +37,7 @@ describe('ledger_book', () => {
   it('o sinal vem do tipo', () => {
     expect(signOf('RECEITA')).toBe('+');
     expect(signOf('DESPESA')).toBe('-');
-    expect(signOf('APORTE')).toBe('-');
-    expect(signOf('EVENTO')).toBe('');
+    expect(signOf('TRANSFERENCIA')).toBe('');
   });
 
   it('agrupa por dia, mais novo primeiro', () => {
@@ -68,13 +56,10 @@ describe('ledger_book', () => {
     const rows = [
       row({ kind: 'RECEITA', amount: '5000.00' }),
       row({ kind: 'DESPESA', amount: '1200.50' }),
-      row({ kind: 'APORTE', amount: '800.00', account_id: 'a' }),
-      row({ kind: 'APORTE', amount: '999.00', account_id: null }),
       row({ kind: 'DESPESA', amount: '77.00', situation: 'previsto' }),
-      row({ kind: 'PROVENTO', amount: '30.00' }),
     ];
     expect(postedBalance(rows)).toBe(
-      balanceOf({ totals: { saldo_do_mes: '2999.50' } } as never),
+      balanceOf({ totals: { saldo_do_mes: '3799.50' } } as never),
     );
   });
 
@@ -89,33 +74,6 @@ describe('ledger_book', () => {
     expect(p.counter).toBe('2 previstos · 1 vencido');
     expect(overdueNote('2026-11-05', '2026-11-12')).toBe('venceu em 05/11');
     expect(overdueNote('2026-11-20', '2026-11-12')).toBeNull();
-  });
-
-  const fmt = {
-    money: (v: string) => `R$ ${v}`,
-    quantity: (v: string) => v,
-    accountName: (id: string) => (id === 'a' ? 'Nubank Conta' : null),
-  };
-
-  it('detalhe do aporte com origem em conta ou fora do app', () => {
-    const base = row({
-      kind: 'APORTE',
-      portfolio_id: 'p',
-      quantity: '80',
-      unit_price: '32.40',
-      fees: '0.80',
-    });
-    expect(detailOf(base, fmt)).toBe('80 × R$ 32.40 + taxas R$ 0.80 · de Nubank Conta');
-    expect(detailOf({ ...base, account_id: null }, fmt)).toBe(
-      '80 × R$ 32.40 + taxas R$ 0.80 · Fora do app',
-    );
-    expect(detailOf(row({}), fmt)).toBeNull();
-  });
-
-  it('eventos só com o filtro Tipo = Evento', () => {
-    const rows = [row({ id: '1' }), row({ id: '2', kind: 'EVENTO' })];
-    expect(visibleRows(rows, [])).toHaveLength(1);
-    expect(visibleRows(rows, ['EVENTO'])).toHaveLength(2);
   });
 
   it('agrupa por tipo na ordem da prancha 2.2, previstos primeiro, contando previstos', () => {
@@ -144,13 +102,13 @@ describe('ledger_book', () => {
         rows: [row({ id: 'r', kind: 'RECEITA' })],
       },
     ];
-    const s = sectionsOfGroups(groups, 'tipo', (k) => k, []);
+    const s = sectionsOfGroups(groups, 'tipo', (k) => k);
     expect(s.map((g) => g.key)).toEqual(['DESPESA', 'RECEITA']);
     expect(s[0]?.rows.map((r) => r.id)).toEqual(['p', 'l']);
     expect(s[0]?.count).toBe(2);
   });
 
-  it('exporta as linhas com sinal e lote só aceita excluir com aporte', () => {
+  it('exporta as linhas com sinal', () => {
     const rows = [
       row({ kind: 'DESPESA', amount: '10.5' }),
       row({ kind: 'RECEITA', amount: '20' }),
@@ -158,60 +116,5 @@ describe('ledger_book', () => {
     const out = exportRows(rows, (k) => k);
     expect(out[1]?.[4]).toBe('-10.5');
     expect(out[2]?.[4]).toBe('20');
-    expect(batchOnlyDelete(rows)).toBe(false);
-    expect(batchOnlyDelete([row({ kind: 'APORTE' })])).toBe(true);
-  });
-});
-
-describe('LAN-03.5 · ativo da linha de investimento', () => {
-  const aporte = row({
-    kind: 'APORTE',
-    description: 'Aporte em ITUB4',
-    asset_id: 'as1',
-    portfolio_id: 'p1',
-  });
-  const slugs = new Map([['p1', 'longo-prazo']]);
-
-  it('com carteira filtrada abre a página do ativo naquela carteira', () => {
-    expect(assetTarget(aporte, ['p1'], slugs)).toBe('/carteiras/longo-prazo/ativos/as1');
-  });
-
-  it('em Todas abre Posições filtrada pelo código', () => {
-    expect(assetTarget(aporte, [], slugs)).toBe('/carteiras/todas/posicoes?busca=ITUB4');
-  });
-
-  it('linha sem ativo não tem link', () => {
-    expect(assetTarget(row({}), ['p1'], slugs)).toBeNull();
-  });
-});
-
-describe('LAN-03.2 · PM no aporte', () => {
-  const fmt = {
-    money: (v: string) => `R$ ${v}`,
-    quantity: (v: string) => v,
-    accountName: () => 'Nubank Conta',
-  };
-  const aporte = row({
-    kind: 'APORTE',
-    portfolio_id: 'p1',
-    quantity: '80',
-    unit_price: '32.40',
-    fees: '0.80',
-    avg_price_before: '31.20',
-    avg_price_after: '31.45',
-  });
-
-  it('o aporte diz o preço médio antes → depois', () => {
-    expect(detailOf(aporte, fmt)).toBe(
-      '80 × R$ 32.40 + taxas R$ 0.80 · de Nubank Conta · PM R$ 31.20 → R$ 31.45',
-    );
-  });
-
-  it('sem PM (mais de um lançamento no dia) a linha fica como estava', () => {
-    expect(detailOf({ ...aporte, avg_price_before: null }, fmt)).not.toMatch(/PM/);
-  });
-
-  it('resgate não mostra PM', () => {
-    expect(detailOf({ ...aporte, kind: 'RESGATE' }, fmt)).not.toMatch(/PM/);
   });
 });

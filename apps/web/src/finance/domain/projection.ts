@@ -29,9 +29,9 @@ export const effectiveDate = (entry: Entry, today: IsoDate): IsoDate =>
   compareDates(entry.date, today) < 0 ? today : entry.date;
 
 /**
- * Tudo o que ainda vai acontecer até o horizonte, como lançamentos previstos: os
+ * Tudo o que ainda vai acontecer até o horizonte, como movimentações previstas: os
  * previstos gravados e uma ocorrência por recorrente ativo em cada mês em que ele
- * ainda não tem lançamento nem foi pulado (RN-06, RN-10).
+ * ainda não tem movimentação nem foi pulado (RN-06, RN-10).
  */
 export const plannedEntries = (
   data: FinanceData,

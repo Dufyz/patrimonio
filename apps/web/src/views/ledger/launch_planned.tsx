@@ -19,8 +19,8 @@ export type PlannedToLaunch = {
 };
 
 /**
- * LAN-06 · "Lançar" um previsto com o valor real. Usado pela tela Lançamentos
- * e pelo painel Próximos lançamentos da Visão geral (VGR-15).
+ * LAN-06 · "Lançar" um previsto com o valor real. Usado pela tela Movimentações
+ * e pelo painel Próximas movimentações da Visão geral (VGR-15).
  */
 export const LaunchPlannedDialog = ({
   planned,
@@ -84,7 +84,6 @@ export const LaunchPlannedDialog = ({
           <label className="flex flex-col gap-1">
             Valor real
             <MoneyInput
-              symbol=""
               invalid={false}
               value={amount}
               onChange={(e) => setAmount(e.target.value)}

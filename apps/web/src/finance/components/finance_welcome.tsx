@@ -14,9 +14,9 @@ import { EntryDialog } from './entry_dialog.js';
 /**
  * Prancha 06 A · Visão geral sem dados.
  *
- * Sem conta, cartão ou lançamento não há o que resumir: a tela troca os blocos
+ * Sem conta, cartão ou movimentação não há o que resumir: a tela troca os blocos
  * por um roteiro de três passos, como a de Investimentos. Assim que existe um
- * lançamento, os blocos normais voltam, mesmo com pouca informação.
+ * movimentação, os blocos normais voltam, mesmo com pouca informação.
  */
 export const FinanceWelcome = ({
   data,

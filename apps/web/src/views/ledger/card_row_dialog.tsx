@@ -43,7 +43,7 @@ export type CardRowAction = 'move_invoice' | 'reverse';
 /**
  * LAN-07 · Mover de fatura e Estornar, para despesa lançada no cartão. Mover
  * pede o mês da fatura de destino; Estornar mostra o crédito que vai nascer na
- * fatura (valor todo, ligado ao lançamento) e só grava ao confirmar.
+ * fatura (valor todo, ligado à movimentação) e só grava ao confirmar.
  */
 export const CardRowDialog = ({
   row,

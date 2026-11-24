@@ -138,7 +138,7 @@ describe('Categorias (CAT-01/02/03)', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
-  it('a categoria leva a Lançamentos filtrado por ela', async () => {
+  it('a categoria leva a Movimentações filtrado por ela', async () => {
     stub();
     open();
     const link = await screen.findByRole('link', { name: 'Mercado' });
@@ -164,11 +164,11 @@ describe('Categorias (CAT-01/02/03)', () => {
     await user.click(await screen.findByRole('button', { name: 'Ações de Mercado' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Excluir' }));
     const dialog = within(await screen.findByRole('dialog'));
-    expect(dialog.getByText(/tem 3 lançamentos/)).toBeTruthy();
+    expect(dialog.getByText(/tem 3 movimentações/)).toBeTruthy();
     await user.selectOptions(dialog.getByLabelText('Mover para'), 'a');
     await user.click(dialog.getByRole('button', { name: /Continuar/ }));
     const confirm = within(await screen.findByRole('dialog'));
-    expect(confirm.getByText(/3 lançamentos de "Mercado"/)).toBeTruthy();
+    expect(confirm.getByText(/3 movimentações de "Mercado"/)).toBeTruthy();
     await user.click(confirm.getByRole('button', { name: 'Excluir e mover' }));
     await waitFor(() =>
       expect(

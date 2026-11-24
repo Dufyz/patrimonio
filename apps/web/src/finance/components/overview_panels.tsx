@@ -15,8 +15,8 @@ import { EmptyPanel } from './states.js';
 
 /**
  * FVG-005 e FVG-006 · Faturas abertas e Contas, os painéis de Finanças que a
- * Visão geral mostra em Tudo e em Fluxo (prancha 1.1 e 1.2). Próximos
- * lançamentos, o terceiro, lê o livro do servidor e mora em
+ * Visão geral mostra (pranchas 1.1 e 1.2). Próximos
+ * movimentações, o terceiro, lê o livro do servidor e mora em
  * `proximos_lancamentos.tsx`.
  */
 

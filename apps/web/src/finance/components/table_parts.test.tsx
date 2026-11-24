@@ -141,14 +141,24 @@ describe('faixa de indicadores e barra de limite', () => {
       <StatStrip
         label="Totais"
         cells={[
-          { id: 'r', label: 'Receitas', value: 'R$ 16.350,00', caption: '3 lançamentos' },
-          { id: 'd', label: 'Despesas', value: 'R$ 9.478,10', caption: '9 lançamentos' },
+          {
+            id: 'r',
+            label: 'Receitas',
+            value: 'R$ 16.350,00',
+            caption: '3 movimentações',
+          },
+          {
+            id: 'd',
+            label: 'Despesas',
+            value: 'R$ 9.478,10',
+            caption: '9 movimentações',
+          },
         ]}
       />,
     );
     expect(screen.getByText('Receitas')).toBeVisible();
     expect(screen.getByText('R$ 9.478,10')).toBeVisible();
-    expect(screen.getByText('3 lançamentos')).toBeVisible();
+    expect(screen.getByText('3 movimentações')).toBeVisible();
   });
 
   it('barra de limite com percentual ao lado e cor por faixa', () => {

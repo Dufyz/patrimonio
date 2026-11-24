@@ -4,8 +4,6 @@ import type { RecurringKind, RecurringResource } from '../lib/recurring_view.js'
 export type RecurringsSummary = {
   readonly receitas: string;
   readonly despesas: string;
-  readonly aportes: string;
-  readonly aportes_share_pct: string | null;
   readonly impact: string;
   readonly already_left: string;
   readonly already_left_date: string | null;

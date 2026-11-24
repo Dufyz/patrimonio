@@ -69,8 +69,8 @@ describe('URL', () => {
     expect(monthTitle('2026-10')).toBe('Outubro 2026');
     expect(monthName('2026-08')).toBe('agosto');
     expect(sinceLabel('2021-03-05')).toBe('mar/2021');
-    expect(entriesLabel(1)).toBe('1 lançamento');
-    expect(entriesLabel(14)).toBe('14 lançamentos');
+    expect(entriesLabel(1)).toBe('1 movimentação');
+    expect(entriesLabel(14)).toBe('14 movimentações');
   });
 
   it('o rótulo é o código do ativo, ou o nome quando não há código', () => {
@@ -200,7 +200,7 @@ describe('seleção', () => {
   it('descreve a seleção sem somar', () => {
     expect(
       selectionKinds([row(), row({ id: 'b' }), row({ id: 'c', kind: 'sell' })]),
-    ).toBe('2 compras · 1 venda');
+    ).toBe('2 aportes · 1 resgate');
     expect(
       selectionKinds([
         row({ kind: 'corporate_event' }),
@@ -243,7 +243,7 @@ describe('transferência de custódia', () => {
     expect(groupFromParam('custodia')).toBe('custody');
   });
 
-  it('não é lançamento: sem colunas de mercado e fora da seleção em lote', () => {
+  it('não é movimentação: sem colunas de mercado e fora da seleção em lote', () => {
     expect(isLedgerEntry(troca)).toBe(false);
     expect(hasMarketColumns(troca)).toBe(false);
 

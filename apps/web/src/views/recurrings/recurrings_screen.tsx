@@ -12,12 +12,10 @@ import {
   skipRecurringMonth,
 } from '../../api/recurrings.js';
 import { Menu, AlertModal } from '../../components/overlay.js';
-import { usePortfolios } from '../../components/portfolios_provider.js';
 import { usePreferences } from '../../components/preferences.js';
 import { Panel } from '../../components/primitives.js';
 import { useShortcuts } from '../../components/shortcuts.js';
 import { FilterBar, ToolbarSearch } from '../../components/filter_bar.js';
-import { Arrow } from '../ledger/ledger_parts.js';
 import { ScreenHeader } from '../../finance/components/screen_header.js';
 import { TableScreenSkeleton } from '../../finance/components/screen_skeletons.js';
 import { EmptyPanel, PanelError } from '../../finance/components/states.js';
@@ -62,7 +60,6 @@ const modelsLabel = (count: number): string =>
 
 export const RecurringsScreen = (): React.ReactElement => {
   const { hidden } = usePreferences();
-  const { portfolios } = usePortfolios();
   const recurrings = useResource((signal) => fetchRecurrings(signal), []);
   const categories = useResource((signal) => fetchFinanceCategories(signal), []);
   const accounts = useResource((signal) => fetchAccounts(false, signal), []);
@@ -135,16 +132,6 @@ export const RecurringsScreen = (): React.ReactElement => {
     sources.find((s) => s.id.endsWith(`:${id}`))?.name ?? '—';
   const categoryName = (id: string | null): string =>
     id === null ? '—' : (catList.find((c) => c.id === id)?.name ?? '—');
-  const portfolioName = (id: string | null | undefined): string =>
-    id == null
-      ? '—'
-      : (portfolios.find((p) => p.id === id)?.name ?? 'carteira arquivada');
-  const archivedPortfolio = (item: RecurringResource): boolean =>
-    item.kind === 'aporte' &&
-    item.portfolio_id != null &&
-    portfolios.length > 0 &&
-    !portfolios.some((p) => p.id === item.portfolio_id);
-
   const refresh = (): void => recurrings.reload();
   const attempt = async (action: () => Promise<unknown>): Promise<void> => {
     setFailure(null);
@@ -180,7 +167,7 @@ export const RecurringsScreen = (): React.ReactElement => {
           {
             id: 'toggle',
             label: item.active ? 'Pausar' : 'Ativar',
-            icon: <Icon name={item.active ? 'pulse' : 'check'} />,
+            icon: <Icon name={item.active ? 'pause' : 'play'} />,
             onSelect: () =>
               void attempt(() =>
                 setRecurringActive(item.id, !item.active, newAttemptKey()),
@@ -189,7 +176,7 @@ export const RecurringsScreen = (): React.ReactElement => {
           {
             id: 'skip',
             label: 'Pular este mês',
-            icon: <Icon name="repeat" />,
+            icon: <Icon name="skip" />,
             disabled: !item.active,
             onSelect: () =>
               void attempt(() => skipRecurringMonth(item.id, month, newAttemptKey())),
@@ -217,13 +204,8 @@ export const RecurringsScreen = (): React.ReactElement => {
       {item.active ? null : (
         <span className="ml-2 text-xs font-normal text-ink-3">pausado</span>
       )}
-      {item.mode === 'manual' && item.kind !== 'aporte' ? (
+      {item.mode === 'manual' ? (
         <span className="ml-2 text-xs font-normal text-ink-3">manual</span>
-      ) : null}
-      {archivedPortfolio(item) ? (
-        <span className="block text-xs text-attention">
-          carteira arquivada: não gera previsto
-        </span>
       ) : null}
     </Td>
   );
@@ -234,14 +216,21 @@ export const RecurringsScreen = (): React.ReactElement => {
     return sign * (Math.abs(Number(whole)) * 100 + Number(`${frac}00`.slice(0, 2)));
   };
   const fromCents = (value: number): string => (value / 100).toFixed(2);
-  /** Com sinal: receita soma, despesa e aporte subtraem. Pausado fica fora da soma. */
+  /**
+   * Com sinal: receita soma, despesa subtrai; transferência não é nenhuma das
+   * duas e fica fora do resultado. Pausado fica fora da soma.
+   */
+  const signOf = (item: RecurringResource): number =>
+    item.kind === 'receita' ? 1 : item.kind === 'despesa' ? -1 : 0;
   const signedSum = (items: readonly RecurringResource[]): number =>
     items
       .filter((item) => item.active)
-      .reduce(
-        (sum, item) => sum + (item.kind === 'receita' ? 1 : -1) * cents(item.amount),
-        0,
-      );
+      .reduce((sum, item) => sum + signOf(item) * cents(item.amount), 0);
+  /** O total do bloco de transferências: quanto muda de conta, sem sinal. */
+  const movedSum = (items: readonly RecurringResource[]): number =>
+    items
+      .filter((item) => item.active)
+      .reduce((sum, item) => sum + cents(item.amount), 0);
 
   const query = filters.q.trim().toLowerCase();
   const visible = all.filter(
@@ -304,7 +293,7 @@ export const RecurringsScreen = (): React.ReactElement => {
     <div className="flex flex-col gap-4">
       <ScreenHeader
         title="Recorrentes"
-        subtitle="Receitas e despesas que se repetem e geram os previstos de cada mês"
+        subtitle="Receitas, despesas e transferências que se repetem e geram os previstos de cada mês"
         primary={{ label: 'Recorrente', onClick: openNew }}
       />
 
@@ -431,19 +420,9 @@ export const RecurringsScreen = (): React.ReactElement => {
                     >
                       {nameCell(item)}
                       <Td numeric>{item.day}</Td>
-                      <Td>
-                        {item.kind === 'aporte' ? (
-                          <>
-                            {sourceName(item.source.id)}
-                            <Arrow />
-                            {portfolioName(item.portfolio_id)}
-                          </>
-                        ) : (
-                          pay(item)
-                        )}
-                      </Td>
+                      <Td>{pay(item)}</Td>
                       <Td className="text-ink-2 max-md:hidden">
-                        {item.kind === 'aporte' ? (
+                        {item.category_id === null ? (
                           '—'
                         ) : (
                           <span className="inline-flex items-center gap-2">
@@ -465,7 +444,11 @@ export const RecurringsScreen = (): React.ReactElement => {
                         numeric
                         className={`font-semibold ${item.kind === 'receita' ? 'text-positive' : ''}`}
                       >
-                        {item.kind === 'receita' ? '+' : '−'}
+                        {item.kind === 'receita'
+                          ? '+'
+                          : item.kind === 'despesa'
+                            ? '−'
+                            : ''}
                         {bare(item.amount)}
                       </Td>
                       {actions(item)}
@@ -494,7 +477,6 @@ export const RecurringsScreen = (): React.ReactElement => {
         <RecurringModal
           editing={modal.editing}
           categories={catList}
-          portfolios={portfolios.map((p) => ({ id: p.id, name: p.name }))}
           sources={sources}
           onSaved={refresh}
           onClose={() => setModal(null)}

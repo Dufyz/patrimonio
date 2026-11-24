@@ -1,7 +1,5 @@
 import { useState } from 'react';
 
-import { HomeScopeControl } from '../../components/home_scope_control.js';
-import { AportesDoMesPanel } from '../components/aportes_do_mes.js';
 import { FluxoStats } from '../components/fluxo_stats.js';
 import { ReceitasDespesasPanel } from '../components/receitas_despesas.js';
 import { SaldoPrevistoContasPanel } from '../components/saldo_previsto_contas.js';
@@ -35,11 +33,7 @@ export const OverviewScreen = (): React.ReactElement => {
   if (firstUse) {
     return (
       <>
-        <ScreenHeader
-          title="Visão geral"
-          subtitle="Finanças · receitas e despesas"
-          period={<HomeScopeControl scope="fluxo" />}
-        />
+        <ScreenHeader title="Visão geral" subtitle="Finanças · receitas e despesas" />
         <div className="flex flex-col gap-4">
           <FinanceWelcome data={data} today={today} />
         </div>
@@ -51,13 +45,8 @@ export const OverviewScreen = (): React.ReactElement => {
     <>
       <ScreenHeader
         title="Visão geral"
-        subtitle={`Fluxo · ${isWholeMonth(range) ? formatMonth(range.from) : formatRange(range, today)}${isWholeMonth(range) && range.from.slice(0, 7) === today.slice(0, 7) ? ` · ${formatDayOfMonth(today)}` : ''}`}
-        period={
-          <span className="flex flex-wrap items-center gap-2">
-            <HomeScopeControl scope="fluxo" />
-            <PeriodControl value={range} onChange={setRange} today={today} />
-          </span>
-        }
+        subtitle={`Finanças · ${isWholeMonth(range) ? formatMonth(range.from) : formatRange(range, today)}${isWholeMonth(range) && range.from.slice(0, 7) === today.slice(0, 7) ? ` · ${formatDayOfMonth(today)}` : ''}`}
+        period={<PeriodControl value={range} onChange={setRange} today={today} />}
         primary={{ label: PRIMARY_LABELS.entries, onClick: () => setCreating(true) }}
       />
       <div className="flex flex-col gap-4">
@@ -80,9 +69,6 @@ export const OverviewScreen = (): React.ReactElement => {
           <div className="flex min-w-0 flex-col gap-4">
             <PanelBoundary title="as faturas abertas">
               <FaturasAbertasPanel data={data} today={today} />
-            </PanelBoundary>
-            <PanelBoundary title="os aportes do mês">
-              <AportesDoMesPanel data={data} today={today} />
             </PanelBoundary>
           </div>
         </div>

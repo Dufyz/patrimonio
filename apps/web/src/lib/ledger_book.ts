@@ -1,53 +1,21 @@
 import type { BookResponse, BookRowResource } from '@patrimonio/contracts';
-import { ALL_SCOPE } from './scope.js';
-import { routes } from './routes.js';
 
 /**
- * LAN-01 · O que a tela Lançamentos decide sobre as linhas do livro.
+ * LAN-01 · O que a tela Movimentações decide sobre as linhas do livro de Finanças.
  *
- * O valor vem sempre positivo e o sinal vem do tipo (RN-U1). Receita e
- * rendimentos entram (+); despesa e aporte saem (−); resgate e provento mudam
- * a posição, não o saldo do mês; transferência e evento não têm sinal.
+ * O valor vem sempre positivo e o sinal vem do tipo (RN-U1). Receita entra (+);
+ * despesa e pagamento de fatura saem (−); transferência não tem sinal.
  */
 export type Sign = '+' | '-' | '';
 
 const SIGN: Readonly<Record<BookRowResource['kind'], Sign>> = {
   RECEITA: '+',
   DESPESA: '-',
-  APORTE: '-',
   PAGAMENTO_FATURA: '-',
-  RESGATE: '+',
-  PROVENTO: '+',
   TRANSFERENCIA: '',
-  EVENTO: '',
 };
 
 export const signOf = (kind: BookRowResource['kind']): Sign => SIGN[kind];
-
-/**
- * Aporte e resgate são duas movimentações: a do ativo na carteira e a da conta.
- * O aporte entra no ativo (+) e, se veio de uma conta, sai dela (−); o resgate
- * sai do ativo (−) e, se foi para uma conta, entra nela (+). Vindo de fora (ou
- * indo para fora), só existe a perna do ativo. Os totais continuam os do
- * servidor: aqui é só como a lista mostra cada perna.
- */
-export const expandInvestmentLegs = (
-  rows: readonly BookRowResource[],
-): readonly BookRowResource[] =>
-  rows.flatMap((row): BookRowResource[] => {
-    if (row.side != null || (row.kind !== 'APORTE' && row.kind !== 'RESGATE')) {
-      return [row];
-    }
-    const aporte = row.kind === 'APORTE';
-    const asset: BookRowResource = { ...row, side: aporte ? 'entrada' : 'saida' };
-    if (row.account_id === null) return [asset];
-    const account: BookRowResource = {
-      ...row,
-      side: aporte ? 'saida' : 'entrada',
-      description: `${row.description} · ${aporte ? 'saída da conta' : 'entrada na conta'}`,
-    };
-    return aporte ? [account, asset] : [asset, account];
-  });
 
 const WEEKDAYS = [
   'Domingo',
@@ -97,13 +65,11 @@ export const sectionsByDay = (
     .map(([date, list]) => ({ date, label: dayLabel(date), rows: list }));
 };
 
-/** O que a linha soma ao saldo do mês: só lançado; aporte só se sai de conta. */
+/** O que a linha soma ao saldo do mês: só receita e despesa lançadas. */
 export const countsInBalance = (row: BookRowResource): boolean =>
   row.situation === 'lancado' &&
   row.amount !== null &&
-  (row.kind === 'RECEITA' ||
-    row.kind === 'DESPESA' ||
-    (row.kind === 'APORTE' && row.account_id !== null));
+  (row.kind === 'RECEITA' || row.kind === 'DESPESA');
 
 const SCALE = 8;
 
@@ -122,21 +88,6 @@ export const postedBalance = (rows: readonly BookRowResource[]): bigint =>
     return signOf(row.kind) === '-' ? sum - value : sum + value;
   }, 0n);
 
-/**
- * Sinal de uma linha como a lista mostra: a perna diz o sentido (entrada +,
- * saída −); sem perna, aporte e resgate seguem o ativo (aporte +, resgate −).
- */
-export const legSign = (row: BookRowResource): Sign =>
-  row.side === 'entrada'
-    ? '+'
-    : row.side === 'saida'
-      ? '-'
-      : row.kind === 'APORTE'
-        ? '+'
-        : row.kind === 'RESGATE'
-          ? '-'
-          : signOf(row.kind);
-
 const fromScaled = (value: bigint): string => {
   const negative = value < 0n;
   const digits = (negative ? -value : value).toString().padStart(SCALE + 1, '0');
@@ -145,16 +96,12 @@ const fromScaled = (value: bigint): string => {
   return `${negative ? '-' : ''}${int}${frac === '' ? '' : `.${frac}`}`;
 };
 
-/**
- * Efeito líquido das linhas lançadas no patrimônio, somando cada perna com o
- * sinal que a lista mostra: aporte de uma conta se anula (sai da conta, entra
- * no ativo); vindo de fora, soma.
- */
-export const postedLegsNet = (rows: readonly BookRowResource[]): string =>
+/** Efeito líquido das linhas lançadas, com o sinal que a lista mostra. */
+export const postedNet = (rows: readonly BookRowResource[]): string =>
   fromScaled(
-    expandInvestmentLegs(rows).reduce((sum, row) => {
+    rows.reduce((sum, row) => {
       if (row.situation !== 'lancado' || row.amount === null) return sum;
-      const sign = legSign(row);
+      const sign = signOf(row.kind);
       const value = toScaled(row.amount);
       return sign === '-' ? sum - value : sign === '+' ? sum + value : sum;
     }, 0n),
@@ -195,72 +142,21 @@ export const plannedSection = (
 export const overdueNote = (date: string, today: string): string | null =>
   date < today ? `venceu em ${date.slice(8)}/${date.slice(5, 7)}` : null;
 
-/** LAN-03 · Eventos só aparecem com o filtro Tipo = Evento. */
-export const visibleRows = (
-  rows: readonly BookRowResource[],
-  tipos: readonly string[],
-): readonly BookRowResource[] =>
-  tipos.includes('EVENTO') ? rows : rows.filter((r) => r.kind !== 'EVENTO');
-
-export type DetailFormat = {
-  readonly money: (value: string) => string;
-  readonly quantity: (value: string) => string;
-  /** Nome da conta pelo id; nulo quando não se conhece. */
-  readonly accountName: (id: string) => string | null;
-};
-
-const isZero = (value: string | null): boolean =>
-  value === null || /^[+-]?0+(\.0+)?$/.test(value);
-
-/**
- * "80 × R$ 32,40 + taxas R$ 0,80 · de Nubank Conta" — ou "· Fora do app".
- * Resgate e provento dizem "para"; provento não tem quantidade. Linha que não é
- * de carteira não tem detalhe.
- */
-export const detailOf = (row: BookRowResource, fmt: DetailFormat): string | null => {
-  if (row.portfolio_id === null) return null;
-  if (row.kind === 'EVENTO') return null;
-  const parts: string[] = [];
-  if (row.quantity !== null && row.unit_price !== null) {
-    parts.push(`${fmt.quantity(row.quantity)} × ${fmt.money(row.unit_price)}`);
-  }
-  if (!isZero(row.fees)) parts.push(`+ taxas ${fmt.money(row.fees ?? '0')}`);
-  const head = parts.join(' ');
-  const preposition = row.kind === 'APORTE' ? 'de' : 'para';
-  const where =
-    row.account_id === null
-      ? 'Fora do app'
-      : `${preposition} ${fmt.accountName(row.account_id) ?? 'conta'}`;
-  const base = head === '' ? where : `${head} · ${where}`;
-  if (
-    row.kind === 'APORTE' &&
-    row.avg_price_before != null &&
-    row.avg_price_after != null
-  ) {
-    return `${base} · PM ${fmt.money(row.avg_price_before)} → ${fmt.money(row.avg_price_after)}`;
-  }
-  return base;
-};
-
-export const GROUPINGS = ['dia', 'tipo', 'conta_carteira'] as const;
+export const GROUPINGS = ['dia', 'tipo', 'conta'] as const;
 export type Grouping = (typeof GROUPINGS)[number];
 
 export const GROUPING_LABEL: Readonly<Record<Grouping, string>> = {
   dia: 'Dia',
   tipo: 'Tipo',
-  conta_carteira: 'Conta ou carteira',
+  conta: 'Conta',
 };
 
 /** A ordem das seções no agrupamento por tipo, como na prancha 2.2. */
 export const KIND_ORDER: readonly BookRowResource['kind'][] = [
-  'APORTE',
   'DESPESA',
   'RECEITA',
-  'PROVENTO',
-  'RESGATE',
   'TRANSFERENCIA',
   'PAGAMENTO_FATURA',
-  'EVENTO',
 ];
 
 type ApiGroup = NonNullable<BookResponse['groups']>[number];
@@ -268,7 +164,7 @@ type ApiGroup = NonNullable<BookResponse['groups']>[number];
 export type GroupSection = {
   readonly key: string;
   readonly label: string;
-  /** "conta", "cartão", "carteira": só no agrupamento por conta ou carteira. */
+  /** "conta", "cartão": só no agrupamento por conta. */
   readonly tag: string | null;
   /** Inclui os previstos (LAN-05, item 4). */
   readonly count: number;
@@ -289,15 +185,12 @@ export const sectionsOfGroups = (
   groups: NonNullable<BookResponse['groups']>,
   by: Grouping,
   kindLabel: (kind: string) => string,
-  tipos: readonly string[],
 ): readonly GroupSection[] => {
   const shown = groups
     .map((g) => {
       // Por dia só o lançado entra na seção; o previsto tem a sua, no topo.
-      const rows = visibleRows(
-        by === 'dia' ? g.rows.filter((r) => r.situation === 'lancado') : g.rows,
-        tipos,
-      );
+      const rows =
+        by === 'dia' ? g.rows.filter((r) => r.situation === 'lancado') : g.rows;
       return {
         key: g.key,
         label:
@@ -323,10 +216,6 @@ export const sectionsOfGroups = (
 /** LAN-08 · Só linha lançada é selecionável. */
 export const selectable = (row: BookRowResource): boolean => row.situation === 'lancado';
 
-/** Aporte, resgate, provento e evento só aceitam Excluir em lote. */
-export const batchOnlyDelete = (rows: readonly BookRowResource[]): boolean =>
-  rows.some((r) => ['APORTE', 'RESGATE', 'PROVENTO', 'EVENTO'].includes(r.kind));
-
 export const EXPORT_HEADER = [
   'Data',
   'Descrição',
@@ -334,10 +223,6 @@ export const EXPORT_HEADER = [
   'Situação',
   'Valor',
   'Conta',
-  'Carteira',
-  'Quantidade',
-  'Preço',
-  'Taxas',
 ] as const;
 
 /** Números sem moeda e com ponto decimal; o valor leva o sinal do tipo. */
@@ -353,32 +238,5 @@ export const exportRows = (
     r.situation === 'previsto' ? 'Previsto' : 'Lançado',
     r.amount === null ? '' : `${signOf(r.kind) === '-' ? '-' : ''}${r.amount}`,
     r.account_id ?? '',
-    r.portfolio_id ?? '',
-    r.quantity ?? '',
-    r.unit_price ?? '',
-    r.fees ?? '',
   ]),
 ];
-
-/**
- * LAN-03.5 · Para onde leva o ativo de uma linha de investimento: com carteira
- * filtrada, a página do ativo naquela carteira; em Todas, Posições filtrada
- * pelo código. O livro nomeia o ativo pelo código, sempre a última palavra da
- * descrição ("Aporte em ITUB4").
- */
-export const assetTarget = (
-  row: BookRowResource,
-  portfolioFilter: readonly string[],
-  slugs: ReadonlyMap<string, string>,
-): string | null => {
-  if (row.asset_id === null || row.portfolio_id === null) return null;
-
-  const slug = slugs.get(row.portfolio_id);
-  if (portfolioFilter.length > 0 && slug !== undefined) {
-    return routes.asset(slug, row.asset_id);
-  }
-
-  const ticker = row.description.split(' ').at(-1) ?? '';
-  const search = new URLSearchParams({ busca: ticker }).toString();
-  return `${routes.portfolio(ALL_SCOPE, 'posicoes')}?${search}`;
-};

@@ -85,7 +85,7 @@ describe('AccountStatementScreen', () => {
     const rows = screen.getAllByRole('row').slice(1);
     expect(rows[0]?.textContent).toContain('Mercado');
     expect(rows[1]?.textContent).toContain('Salário');
-    expect(screen.getByText(/Ver em Lançamentos com filtro desta conta/)).toBeTruthy();
+    expect(screen.getByText(/Ver em Movimentações com filtro desta conta/)).toBeTruthy();
   });
 
   it('não fecha: esconde os números e mostra o erro', async () => {

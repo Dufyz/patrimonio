@@ -2,17 +2,15 @@ import { request } from './client.js';
 
 /**
  * Receitas × despesas: `GET /api/finance/flow-series`. Os meses vêm do mesmo
- * livro da cascata do mês, com os aportes e o previsto do mês corrente.
+ * livro da cascata do mês, com o previsto do mês corrente.
  */
 export type FlowSeriesMonth = {
   readonly month: string;
   readonly receitas: string;
   readonly despesas: string;
-  readonly aportes: string;
   readonly projetado: {
     readonly receitas: string;
     readonly despesas: string;
-    readonly aportes: string;
   };
 };
 

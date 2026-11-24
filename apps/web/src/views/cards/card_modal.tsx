@@ -6,7 +6,7 @@ import { Modal } from '../../components/overlay.js';
 import { newAttemptKey } from '../../lib/entry.js';
 import { newCardDraft, toCardRequest, validateCard } from '../../lib/card_form.js';
 import type { CardDraft } from '../../lib/card_form.js';
-import { Field, Input, Select } from '../entry/fields.js';
+import { Field, Input, MoneyInput, Select } from '../entry/fields.js';
 import { FormShell } from '../entry/form_shell.js';
 
 /**
@@ -95,10 +95,8 @@ export const CardModal = ({
         </Field>
         <Field label="Limite" error={shown.limit}>
           {(p) => (
-            <Input
+            <MoneyInput
               {...p}
-              numeric
-              inputMode="decimal"
               invalid={p['aria-invalid']}
               value={draft.limit}
               onChange={(e) => set('limit', e.target.value)}

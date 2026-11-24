@@ -17,10 +17,9 @@ export type BookQuery = {
   readonly situacao?: readonly string[];
   readonly conta?: readonly string[];
   readonly cartao?: readonly string[];
-  readonly carteira?: readonly string[];
   readonly categoria?: readonly string[];
   readonly q?: string;
-  readonly groupBy?: 'dia' | 'tipo' | 'conta_carteira';
+  readonly groupBy?: 'dia' | 'tipo' | 'conta';
   readonly cursor?: string;
   readonly limit?: number;
 };
@@ -126,12 +125,23 @@ export const deleteBookRow = (path: string): Promise<unknown> =>
     headers: { 'Idempotency-Key': globalThis.crypto.randomUUID() },
   });
 
-/** LAN-08 · Grava o lançamento já com a troca de categoria ou de conta. */
+/** LAN-08 · Grava a movimentação já com a troca de categoria ou de conta. */
 export const putFinanceEntry = (
   id: string,
   body: Record<string, unknown>,
 ): Promise<unknown> =>
   request(`/api/finance/entries/${id}`, accept, {
+    method: 'PUT',
+    headers: { 'Idempotency-Key': globalThis.crypto.randomUUID() },
+    body: JSON.stringify(body),
+  });
+
+/** Editar uma transferência: as duas pernas mudam juntas. */
+export const putTransfer = (
+  id: string,
+  body: Record<string, unknown>,
+): Promise<unknown> =>
+  request(`/api/finance/transfers/${id}`, accept, {
     method: 'PUT',
     headers: { 'Idempotency-Key': globalThis.crypto.randomUUID() },
     body: JSON.stringify(body),
@@ -157,7 +167,7 @@ export const fetchCategoryOptions = async (
   return (body.categories ?? []).filter((c) => c.archived !== true);
 };
 
-/** LAN-07 · Mover um lançamento de cartão para a fatura de outro mês (`AAAA-MM`). */
+/** LAN-07 · Mover uma movimentação de cartão para a fatura de outro mês (`AAAA-MM`). */
 export const moveEntryInvoice = (id: string, invoiceMonth: string): Promise<unknown> =>
   request(`/api/finance/entries/${id}/invoice`, accept, {
     method: 'POST',

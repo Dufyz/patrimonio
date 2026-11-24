@@ -7,7 +7,7 @@ import { activeSources, findSource, sourceName } from './sources.js';
 import type { Entry, EntryKind, FinanceData, Payment } from './types.js';
 
 /**
- * Criar, lançar e corrigir lançamentos (FIN-306 a FIN-308).
+ * Criar, lançar e corrigir movimentações (FIN-306 a FIN-308).
  *
  * Regras: RN-01 (campos obrigatórios), RN-03 (só hoje ou passado), RN-20 e RN-21
  * (até duas origens, soma exata), RN-12 ("Lançar" não mexe no recorrente).
@@ -49,7 +49,7 @@ export type EntryErrors = Partial<
 export const FUTURE_DATE =
   'Data futura só entra como previsto ao criar uma movimentação nova.';
 
-/** Aviso do modal quando a data é futura: o lançamento entra como previsto. */
+/** Aviso do modal quando a data é futura: a movimentação entra como previsto. */
 export const FUTURE_HINT =
   'Data futura: entra como previsto e só conta nos saldos quando você lançar.';
 
@@ -69,7 +69,7 @@ export const emptyEntryDraft = (today: IsoDate): EntryDraft => ({
   installments: '1',
 });
 
-/** O rascunho de um lançamento existente; a data de um previsto futuro vira hoje (FIN-306). */
+/** O rascunho de uma movimentação existente; a data de um previsto futuro vira hoje (FIN-306). */
 export const draftOfEntry = (entry: Entry, today: IsoDate): EntryDraft => {
   const [first, second] = entry.payments;
   return {
@@ -131,7 +131,7 @@ export const validateEntry = (
   data: FinanceData,
   draft: EntryDraft,
   today: IsoDate,
-  /** Lançamento novo aceita data futura (vira previsto); editar e lançar, não. */
+  /** Movimentação nova aceita data futura (vira previsto); editar e lançar, não. */
   allowFuture = false,
 ): EntryErrors => {
   const errors: Record<string, string> = {};
@@ -234,7 +234,7 @@ const nextId = (data: FinanceData, base: string): string => {
 };
 
 /**
- * FIN-307 · Novo lançamento. Aparece no dia certo. Compra parcelada no cartão
+ * FIN-307 · Nova movimentação. Aparece no dia certo. Compra parcelada no cartão
  * vira N parcelas de valor igual, com o resto na primeira (RN-45): a primeira é
  * lançada na data da compra e as demais ficam previstas, uma por mês.
  */
@@ -340,7 +340,7 @@ export const recategorize = (
   return changed ? { ...data, entries } : data;
 };
 
-/** Por que um lançamento não pode mudar de conta, ou `null` se pode. */
+/** Por que uma movimentação não pode mudar de conta, ou `null` se pode. */
 export const moveBlockedReason = (data: FinanceData, entry: Entry): string | null => {
   if (entry.payments.some((p) => findSource(data, p.sourceId)?.type === 'cartao')) {
     return `“${entry.description}” é compra no cartão e não muda de conta.`;

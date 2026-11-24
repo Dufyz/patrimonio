@@ -17,17 +17,16 @@ import { PanelHeaderAction } from './overview_panels.js';
 import { KindTag } from './tags.js';
 
 /**
- * VGR-09 · Próximos lançamentos, como nas pranchas 1.1 e 1.2: o que ainda vai
- * entrar e sair — receitas, despesas, aportes e pagamentos de fatura previstos —
+ * VGR-09 · Próximas movimentações, como nas pranchas 1.1 e 1.2: o que ainda vai
+ * entrar e sair — receitas, despesas e pagamentos de fatura previstos —
  * lido do livro do servidor, do mais próximo ao mais distante. O rodapé diz
  * quantos faltam no mês e o saldo previsto em contas no fim dele, o mesmo da
- * previsão de Contas (RN-U16). Lançar um previsto se faz em Lançamentos.
+ * previsão de Contas (RN-U16). Lançar um previsto se faz em Movimentações.
  */
 
 const SHOWN = 9;
 
 const KIND_LABEL: Readonly<Record<string, string>> = {
-  APORTE: 'Aporte',
   RECEITA: 'Receita',
   PROVENTO: 'Provento',
   DESPESA: 'Despesa',
@@ -37,13 +36,8 @@ const KIND_LABEL: Readonly<Record<string, string>> = {
   EVENTO: 'Evento',
 };
 
-/** A cor do valor: receita e provento em verde, aporte em azul, o resto na tinta. */
-const valueTone = (kind: string): string =>
-  kind === 'RECEITA' || kind === 'PROVENTO'
-    ? 'text-positive'
-    : kind === 'APORTE'
-      ? 'text-accent'
-      : '';
+/** A cor do valor: receita em verde, o resto na tinta. */
+const valueTone = (kind: string): string => (kind === 'RECEITA' ? 'text-positive' : '');
 
 const SignedValue = ({ row }: { readonly row: BookRowResource }): React.ReactElement => {
   const sign = signOf(row.kind);

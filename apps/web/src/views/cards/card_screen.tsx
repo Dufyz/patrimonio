@@ -8,13 +8,14 @@ import type { CardRowResource } from '../../api/cards_overview.js';
 import type { CardDetailResource } from '../../api/card_detail.js';
 import { setCardArchived } from '../../api/card_write.js';
 import { ApiError } from '../../api/client.js';
-import { AlertModal } from '../../components/overlay.js';
+import { AlertModal, Menu } from '../../components/overlay.js';
 import { newAttemptKey } from '../../lib/entry.js';
 import { CardModal } from './card_modal.js';
 import { usePreferences } from '../../components/preferences.js';
 import { ScreenHeader } from '../../finance/components/screen_header.js';
 import { EmptyPanel, PanelError } from '../../finance/components/states.js';
 import { Panel } from '../../components/primitives.js';
+import { Icon } from '../../components/icon.js';
 import { FinTable, Th, THead } from '../../components/table_parts.js';
 import { StatStrip } from '../../finance/components/stat_strip.js';
 import { StatusTag } from '../../finance/components/tags.js';
@@ -118,23 +119,28 @@ export const CardScreen = (): React.ReactElement => {
         primary={{ label: 'Movimentação', onClick: () => setLaunching(true) }}
         extra={
           <>
-            <button
-              type="button"
-              className="cursor-pointer rounded-control border border-line-2 bg-panel px-3 py-1.5 text-[0.78125rem] hover:bg-panel-2"
-              onClick={() => setEditing(true)}
-            >
-              Editar cartão
-            </button>
-            <button
-              type="button"
-              className="cursor-pointer rounded-control border border-line-2 bg-panel px-3 py-1.5 text-[0.78125rem] hover:bg-panel-2"
-              onClick={() => {
-                setArchiveError(null);
-                setArchiving(true);
-              }}
-            >
-              Arquivar
-            </button>
+            <Menu
+              variant="button"
+              label="Ações do cartão"
+              items={[
+                {
+                  id: 'edit',
+                  label: 'Editar cartão',
+                  icon: <Icon name="pencil" />,
+                  onSelect: () => setEditing(true),
+                },
+                {
+                  id: 'archive',
+                  label: 'Arquivar',
+                  icon: <Icon name="archive" />,
+                  destructive: true,
+                  onSelect: () => {
+                    setArchiveError(null);
+                    setArchiving(true);
+                  },
+                },
+              ]}
+            />
             <HeaderSelect
               label="Cartão"
               current={card.name}
@@ -332,7 +338,10 @@ export const CardScreen = (): React.ReactElement => {
                     className="px-3 py-[var(--row-pad)] text-right"
                     onClick={(e) => e.stopPropagation()}
                   >
-                    <Link to={href} className="text-accent hover:underline">
+                    <Link
+                      to={href}
+                      className="cursor-pointer text-accent hover:underline"
+                    >
                       Abrir fatura
                     </Link>
                   </td>

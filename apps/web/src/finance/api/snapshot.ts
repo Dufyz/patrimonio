@@ -58,7 +58,7 @@ type EntryRawRecurring = RawRecurring & {
 };
 
 const isEntryRecurring = (r: RawRecurring): r is EntryRawRecurring =>
-  r.kind !== 'aporte' && r.category_id !== null;
+  r.category_id !== null;
 
 const recurring = (r: EntryRawRecurring): Recurring => ({
   id: r.id,
@@ -145,7 +145,7 @@ export const snapshotToData = (raw: FinSnapshot): FinanceData => ({
   })),
   accounts: raw.accounts.map(account),
   cards: raw.cards.filter((c) => !c.archived).map(card),
-  // O aporte recorrente (LIV-11) ganha tela própria em Recorrentes; aqui só entram os de lançamento.
+  // Recorrentes têm tela própria; aqui só entram as movimentações.
   recurrings: raw.recurrings.filter(isEntryRecurring).map(recurring),
   entries: raw.entries.map(entry),
   movements: raw.movements.map(movement),

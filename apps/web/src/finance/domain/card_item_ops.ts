@@ -75,7 +75,7 @@ export const deleteCardItem = (data: FinanceData, id: string): FinanceData => {
 
 export type CreditDraft = CardItemDraft & {
   readonly subtype: CreditType;
-  /** O item ou lançamento da fatura que este crédito estorna. */
+  /** O item ou movimentação da fatura que este crédito estorna. */
   readonly reversesId?: string;
 };
 
@@ -163,7 +163,7 @@ export const addCharge = (
   return { ...data, cardItems: [...data.cardItems, item] };
 };
 
-/** Mover de fatura: o lançamento ou o item muda de fatura sem mudar de data. */
+/** Mover de fatura: a movimentação ou o item muda de fatura sem mudar de data. */
 export const moveToInvoice = (
   data: FinanceData,
   origin: 'entry' | 'item',

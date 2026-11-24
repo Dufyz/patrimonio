@@ -1,3 +1,4 @@
+import userEvent from '@testing-library/user-event';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -14,7 +15,6 @@ const row = (id: string, name: string, balance: string, archived = false) => ({
     role: '',
     opening_amount: '0.00',
     opening_date: '2026-01-01',
-    in_wealth: true,
     archived,
   },
   balance,
@@ -63,7 +63,7 @@ afterEach(() => {
 });
 
 describe('Contas · CTA-05/06', () => {
-  it('Nova conta: valida nome único e envia com no patrimônio ligado', async () => {
+  it('Nova conta: valida nome único e envia', async () => {
     mount([row('a1', 'Itaú', '10.00')]);
     await screen.findByText('Itaú', { selector: 'th' });
     fireEvent.click(screen.getByRole('button', { name: /Nova conta/ }));
@@ -77,14 +77,14 @@ describe('Contas · CTA-05/06', () => {
     expect(post?.url).toBe('/api/finance/accounts');
     expect(JSON.parse(post?.body ?? '{}')).toMatchObject({
       name: 'Nubank',
-      in_wealth: true,
     });
   });
 
   it('Arquivar com saldo exige confirmação explícita', async () => {
     mount([row('a1', 'Itaú', '10.00')]);
     await screen.findByText('Itaú', { selector: 'th' });
-    fireEvent.click(screen.getByRole('button', { name: 'Arquivar' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Ações de Itaú' }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Arquivar' }));
     const confirm = await screen.findByRole('button', {
       name: 'Arquivar',
       hidden: false,

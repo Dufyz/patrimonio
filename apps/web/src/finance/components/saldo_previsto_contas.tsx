@@ -19,7 +19,7 @@ import type { DateOnly } from '@patrimonio/domain';
 
 /**
  * Saldo previsto em contas (prancha 1.2): o saldo dia a dia, em degraus, do dia
- * de hoje ao fim do mês, só caixa. Cada degrau é um lançamento previsto; o ponto
+ * de hoje ao fim do mês, só caixa. Cada degrau é uma movimentação prevista; o ponto
  * marca o dia em que o saldo muda. Os números são do servidor (RN-U16).
  */
 

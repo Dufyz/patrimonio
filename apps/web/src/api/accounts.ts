@@ -2,7 +2,7 @@ import { request } from './client.js';
 
 /**
  * CTA-01 · `GET /api/finance/accounts`: o saldo de hoje e o previsto de fim de
- * mês de cada conta, e o total das contas com "no patrimônio".
+ * mês de cada conta, e o total das contas.
  */
 export type AccountRowResource = {
   readonly account: {
@@ -13,7 +13,6 @@ export type AccountRowResource = {
     readonly role: string;
     readonly opening_amount: string;
     readonly opening_date: string;
-    readonly in_wealth: boolean;
     readonly archived: boolean;
   };
   readonly balance: string;

@@ -30,7 +30,7 @@ const sameGroup = (a: Group | null, b: Group | null): boolean =>
 const inScope = (n: number, from: number, scope: InstallmentScope): boolean =>
   scope === 'todas' || (scope === 'esta' ? n === from : n >= from);
 
-/** As parcelas de uma compra de Lançamentos atingidas pelo escopo. */
+/** As parcelas de uma compra de Movimentações atingidas pelo escopo. */
 export const entryTargets = (
   data: FinanceData,
   id: string,
