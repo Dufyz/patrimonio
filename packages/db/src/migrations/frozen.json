@@ -128,5 +128,21 @@
   "down/062_allow_fin_recurring_aporte.sql": "091572937e09ff150795e9056bbc87230f12c54ad98e0c09ba33b59f2e3c38b8",
   "down/063_add_fin_recurring_note.sql": "728c6119f42d68e229f21851e4adae90ae72a36c6f5a9b035b5f9fe9b5243935",
   "down/064_add_fin_category_investment.sql": "9a51779abb831f3e7130b2951d4f1fac65ca686d0f2bf384a0787048c1abf0c6",
-  "down/065_drop_fin_category_investment.sql": "f7f2b296fe79fb9b5214dede66d48f868017a2b0903e0f75756dbe88b71234e4"
+  "down/065_drop_fin_category_investment.sql": "f7f2b296fe79fb9b5214dede66d48f868017a2b0903e0f75756dbe88b71234e4",
+  "down/066_convert_fin_movement_aporte_to_despesa.sql": "001e32ccf78cb34e50b382b4998c1df99a983adee60308468c12cbd383763e5a",
+  "down/067_drop_fin_recurring_aporte.sql": "0f5f5ac97527665e879b4935ef64cee73f89ba082c262d10764dd5c30f25e1ab",
+  "down/068_drop_fin_recurring_aporte_columns.sql": "6b87982fd55bcb97b8597b235b1295ed757a3b0cfac12cbe41844eead6680956",
+  "down/069_drop_fin_account_in_wealth.sql": "e671a988c02297444b6022a170fb4a7f39905eb01509a0f2ebab6b526a4320b2",
+  "down/070_restore_fin_movement_kinds.sql": "2672288f45b50ca771d32c5d26fe350eba120b0528b09b03a01cc41d4f29660e",
+  "down/071_drop_fin_movement_event.sql": "bf57bbf6366ac589aa3efe0b94a15472b7eaf598f002b49d24164651f1580b74",
+  "down/072_drop_fin_entry_event.sql": "7a8e416ebd3ca236d37d01b79ff047c2cd13b9c0a1d421d3aee5643d5caca47b",
+  "down/073_drop_transaction_event_and_account.sql": "620533632308cffe5f442ad1356e3a4ccdc2020b6422c19ae1ddede07598c43e",
+  "up/066_convert_fin_movement_aporte_to_despesa.sql": "eb4c2bdfb4616f61b833db32a62695a2e1ce16f9dd38bfff66b5ff977b7e6abe",
+  "up/067_drop_fin_recurring_aporte.sql": "b3b5f640837f53d50811a18280d1dbcd22bb6057bc43903bd1c655df960e6a46",
+  "up/068_drop_fin_recurring_aporte_columns.sql": "05907766be121d18a3b11e46cb52cf28d8f394a9870d08bc06b4a3062bacafe6",
+  "up/069_drop_fin_account_in_wealth.sql": "1a881d0e7f587126a5e49fad0b9ee585d7de64201eb953df133f59ed1c88129c",
+  "up/070_restore_fin_movement_kinds.sql": "6bb30664cac2dd1d32100d625b622930a5caa8189722f49bf768f7ea015533bb",
+  "up/071_drop_fin_movement_event.sql": "24549f4152deb24aa68af99a40a832f3a38895285121327f3bd416afca04fd42",
+  "up/072_drop_fin_entry_event.sql": "24dd758f4e59549ad4d2749b9002e8e7fd29c1d36feaae1bd5042ad7e26164ae",
+  "up/073_drop_transaction_event_and_account.sql": "d522d9d374b1866597b41b3961f4ade108fa24c897fb6856345f93bd9cd98feb"
 }
