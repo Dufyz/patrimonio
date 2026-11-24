@@ -7,7 +7,7 @@ const paramsOf = (url: string): URLSearchParams =>
   new URLSearchParams(url.split('?')[1] ?? '');
 
 describe('NAV-12 · totalLink', () => {
-  it('Receitas e Despesas abrem Lançamentos filtrados por tipo, situação e período', () => {
+  it('Receitas e Despesas abrem Movimentações filtrados por tipo, situação e período', () => {
     for (const [kind, tipo] of [
       ['receitas', 'RECEITA'],
       ['despesas', 'DESPESA'],
@@ -23,24 +23,13 @@ describe('NAV-12 · totalLink', () => {
     }
   });
 
-  it('aportes e aportes previstos diferem na situação', () => {
-    const done = filtersFromParams(
-      paramsOf(totalLink({ kind: 'aportes', month: '2026-11' })),
-    );
-    const planned = filtersFromParams(
-      paramsOf(totalLink({ kind: 'aportes', month: '2026-11', planned: true })),
-    );
-    expect(done).toMatchObject({ tipo: ['APORTE'], situacao: ['lancado'] });
-    expect(planned).toMatchObject({ tipo: ['APORTE'], situacao: ['previsto'] });
-  });
-
   it('A lançar filtra pela situação Previsto', () => {
     expect(filtersFromParams(paramsOf(totalLink({ kind: 'a_lancar' })))).toMatchObject({
       situacao: ['previsto'],
     });
   });
 
-  it('categoria abre Lançamentos agrupado por categoria', () => {
+  it('categoria abre Movimentações agrupado por categoria', () => {
     const params = paramsOf(
       totalLink({ kind: 'categoria', category: 'c1', month: '2026-10' }),
     );
@@ -51,7 +40,7 @@ describe('NAV-12 · totalLink', () => {
 
   it('carteiras, contas, faturas, classe e posição vão para a lista que as compõe', () => {
     const cases: ReadonlyArray<readonly [TotalTarget, string]> = [
-      [{ kind: 'carteiras' }, '/?escopo=investimentos'],
+      [{ kind: 'carteiras' }, '/carteiras/todas/visao-geral'],
       [{ kind: 'carteiras', scope: 'longo' }, '/carteiras/longo/posicoes'],
       [{ kind: 'contas' }, '/contas'],
       [{ kind: 'contas', account: 'a1' }, '/contas/a1'],

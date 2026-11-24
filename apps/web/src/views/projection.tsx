@@ -903,7 +903,10 @@ const PlanEditor = ({
   readonly rows: readonly PlanMonth[];
 }): React.ReactElement => {
   const [adding, setAdding] = useState<string | null>(null);
-  const [removing, setRemoving] = useState<{ readonly id: string; readonly name: string } | null>(null);
+  const [removing, setRemoving] = useState<{
+    readonly id: string;
+    readonly name: string;
+  } | null>(null);
   const shownStarts =
     focus === null ? starts : starts.filter((start) => start.id === focus);
   const perMonth = shownStarts.reduce(

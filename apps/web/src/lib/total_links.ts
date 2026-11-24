@@ -12,7 +12,6 @@ export type TotalTarget =
   | { readonly kind: 'faturas'; readonly card?: string; readonly invoice?: string }
   | { readonly kind: 'receitas'; readonly month?: string }
   | { readonly kind: 'despesas'; readonly month?: string }
-  | { readonly kind: 'aportes'; readonly month?: string; readonly planned?: boolean }
   | { readonly kind: 'a_lancar'; readonly month?: string }
   | { readonly kind: 'categoria'; readonly category: string; readonly month?: string }
   | { readonly kind: 'classe'; readonly classId: string; readonly scope?: string }
@@ -37,7 +36,7 @@ export const totalLink = (target: TotalTarget): string => {
   switch (target.kind) {
     case 'carteiras':
       return target.scope === undefined
-        ? routes.home('investimentos')
+        ? routes.investments()
         : routes.portfolio(target.scope, 'posicoes');
     case 'contas':
       return target.account === undefined
@@ -52,14 +51,6 @@ export const totalLink = (target: TotalTarget): string => {
       return ledger({ tipo: ['RECEITA'], situacao: ['lancado'] }, target.month);
     case 'despesas':
       return ledger({ tipo: ['DESPESA'], situacao: ['lancado'] }, target.month);
-    case 'aportes':
-      return ledger(
-        {
-          tipo: ['APORTE'],
-          situacao: [target.planned === true ? 'previsto' : 'lancado'],
-        },
-        target.month,
-      );
     case 'a_lancar':
       return ledger({ situacao: ['previsto'] }, target.month);
     case 'categoria':

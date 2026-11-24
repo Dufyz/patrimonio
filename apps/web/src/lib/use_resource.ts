@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
  * Tela em branco não é estado e dado fixo de protótipo não é estado. O vazio
  * de uma lista é um `ready` com lista vazia, e é a tela que decide o que
  * dizer — uma tabela vazia porque a `api` caiu e uma tabela vazia porque não
- * há lançamento são coisas diferentes, e confundi-las faz a tela mentir sem
+ * há movimentação são coisas diferentes, e confundi-las faz a tela mentir sem
  * dizer nada falso.
  *
  * `pending` acompanha os três: trocar o período relê sem voltar para

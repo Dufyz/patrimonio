@@ -165,7 +165,7 @@ describe('a grade de proventos', () => {
   });
 });
 
-describe('o filtro de lançamentos', () => {
+describe('o filtro de movimentações', () => {
   const facets = [
     { kind: 'buy' as const, count: 12 },
     { kind: 'payout' as const, count: 9 },
@@ -175,7 +175,7 @@ describe('o filtro de lançamentos', () => {
     const options = kindOptions(facets);
 
     expect(options[0]).toEqual({ value: null, label: 'Todos', count: 21 });
-    expect(options[1]).toEqual({ value: 'buy', label: 'Compra', count: 12 });
+    expect(options[1]).toEqual({ value: 'buy', label: 'Aporte', count: 12 });
   });
 
   it('a coluna de quantidade só existe onde quantidade vezes preço quer dizer algo', () => {
@@ -188,8 +188,8 @@ describe('o filtro de lançamentos', () => {
   });
 
   it('a contagem é escrita por extenso, e o singular é singular', () => {
-    expect(transactionsCountLabel(1)).toBe('1 lançamento');
-    expect(transactionsCountLabel(24)).toBe('24 lançamentos');
+    expect(transactionsCountLabel(1)).toBe('1 movimentação');
+    expect(transactionsCountLabel(24)).toBe('24 movimentações');
   });
 });
 
@@ -349,7 +349,7 @@ describe('historyCsv', () => {
     expect(header).toBe(
       '"Data";"Tipo";"Carteira";"Instituição";"Quantidade";"Preço";"Valor"',
     );
-    expect(buy).toBe('30/09/2026;"Compra";"Investimentos";"";12;182,82;-2193,84');
+    expect(buy).toBe('30/09/2026;"Aporte";"Investimentos";"";12;182,82;-2193,84');
     expect(payout).toBe('30/09/2026;"Provento";"Investimentos";"";;;96,12');
   });
 });

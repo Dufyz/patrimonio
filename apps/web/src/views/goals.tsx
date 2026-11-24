@@ -649,7 +649,7 @@ export const GoalsView = ({
   const { hidden, toggleHidden } = usePreferences();
   const [dialog, setDialog] = useState<'edit' | 'delete' | null>(null);
 
-  // OBJ-06: `N` sem objetivo abre "Definir objetivo", e não o novo lançamento.
+  // OBJ-06: `N` sem objetivo abre "Definir objetivo", e não o nova movimentação.
   const empty = state.kind === 'ready' && state.value.goal === null;
   const shortcuts = useMemo(
     () => (empty ? { new_transaction: () => setDialog('edit') } : {}),

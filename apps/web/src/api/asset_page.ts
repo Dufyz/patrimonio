@@ -9,7 +9,7 @@ import { request } from './client.js';
  *
  * Todo filtro vai para a `api`, pela razão de T-02: quem filtra é quem soma. A
  * janela do gráfico recorta a série **e** a variação do período, e o tipo de
- * lançamento recorta a lista **e** a contagem — recortar no navegador faria as
+ * movimentação recorta a lista **e** a contagem — recortar no navegador faria as
  * duas descreverem conjuntos diferentes.
  */
 export type AssetPageRequest = {

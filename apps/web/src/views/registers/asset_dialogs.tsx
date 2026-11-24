@@ -42,7 +42,7 @@ import { useSubmit } from './use_submit.js';
  *
  * Mudar a categoria reclassifica todo o histórico do ativo e a alocação de
  * todas as carteiras que o têm — e é por isso que o aviso aparece assim que o
- * campo muda, e não depois do salvar. Excluir um ativo com lançamentos é
+ * campo muda, e não depois do salvar. Excluir um ativo com movimentações é
  * recusado pela `api`; a saída é arquivar, que o esconde das buscas e do
  * cadastro mas guarda o histórico.
  */
@@ -531,7 +531,7 @@ export const DeleteAssetDialog = ({
   readonly onOpenStatement: () => void;
 }): React.ReactElement => {
   // A `api` é quem sabe se há histórico. A tela tenta, e o que a recusa diz —
-  // lançamentos, posição aberta — vira o aviso, sem a tela contar por conta
+  // movimentações, posição aberta — vira o aviso, sem a tela contar por conta
   // própria o que o servidor vai decidir.
   const [refusal, setRefusal] = useState<string | null>(null);
 

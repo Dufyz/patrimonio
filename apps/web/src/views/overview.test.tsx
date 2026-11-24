@@ -337,7 +337,7 @@ const show = (resource: Resource<OverviewResource>) =>
   );
 
 describe('teclado (VGR-17)', () => {
-  it('N abre o lançamento e F leva o foco ao período', async () => {
+  it('N abre a movimentação e F leva o foco ao período', async () => {
     show(ready(overview));
 
     await userEvent.keyboard('n');
@@ -459,7 +459,7 @@ describe('quanto eu tenho hoje', () => {
 });
 
 describe('o que a tela faz quando não há número', () => {
-  it('carteira sem consolidação convida ao primeiro lançamento, e não mostra zero', () => {
+  it('carteira sem consolidação convida ao primeiro movimentação, e não mostra zero', () => {
     show(
       ready({
         ...overview,

@@ -6,7 +6,7 @@ import type { EntryField, FieldErrors } from '../../lib/entry.js';
 import { maskMoney, maskPercent } from '../../lib/money_mask.js';
 
 /**
- * T-10 · As peças de formulário dos modais de lançamento.
+ * T-10 · As peças de formulário dos modais de movimentação.
  *
  * Três regras valem para todo campo, e estão aqui uma vez só:
  *
@@ -391,7 +391,7 @@ export const Toggle = ({
 );
 
 /**
- * Anotações de um lançamento ou recorrente: texto livre, separado do título, com
+ * Anotações de uma movimentação ou recorrente: texto livre, separado do título, com
  * o contador no canto do rótulo. É o mesmo campo nos dois modais.
  */
 export const NoteField = ({

@@ -553,7 +553,7 @@ describe('os proventos', () => {
 });
 
 describe('o histórico', () => {
-  it('traz data, tipo, quantidade, preço e valor em uma linha por lançamento', async () => {
+  it('traz data, tipo, quantidade, preço e valor em uma linha por movimentação', async () => {
     show();
     await screen.findByRole('heading', { name: 'ITUB4' });
 
@@ -565,14 +565,14 @@ describe('o histórico', () => {
     expect(within(compra).getByText('50')).toBeInTheDocument();
     expect(within(compra).getAllByText(signed('R$ 35,10')).length).toBeGreaterThan(0);
     expect(screen.getAllByText(signed('+R$ 96,12')).length).toBeGreaterThan(0);
-    expect(screen.getByText('24 lançamentos')).toBeInTheDocument();
+    expect(screen.getByText('24 movimentações')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Histórico' })).toBeInTheDocument();
     expect(
-      screen.queryByRole('heading', { name: 'Lançamentos' }),
+      screen.queryByRole('heading', { name: 'Movimentações' }),
     ).not.toBeInTheDocument();
   });
 
-  it('cada linha tem o menu de ações de Lançamentos', async () => {
+  it('cada linha tem o menu de ações de Movimentações', async () => {
     show();
     await screen.findByRole('heading', { name: 'ITUB4' });
 

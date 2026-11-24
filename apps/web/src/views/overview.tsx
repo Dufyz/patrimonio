@@ -1,8 +1,8 @@
-import { AlocacaoPanel } from './geral/alocacao_panel.js';
-import { CarteirasPanel } from './geral/carteiras_panel.js';
-import { EvolucaoPanel } from './geral/evolucao_panel.js';
-import { ObjetivosPanel } from './geral/objetivos_panel.js';
-import { PosicoesPanel } from './geral/posicoes_panel.js';
+import { AlocacaoPanel } from './overview_panels/alocacao_panel.js';
+import { CarteirasPanel } from './overview_panels/carteiras_panel.js';
+import { EvolucaoPanel } from './overview_panels/evolucao_panel.js';
+import { ObjetivosPanel } from './overview_panels/objetivos_panel.js';
+import { PosicoesPanel } from './overview_panels/posicoes_panel.js';
 import { routes } from '../lib/routes.js';
 import { ALL_SCOPE } from '../lib/scope.js';
 import type {
@@ -50,7 +50,7 @@ import { listParam, readParams, writeParams } from '../lib/url_state.js';
 import { Icon } from '../components/icon.js';
 import { ReturnsBars, ReturnsBenchmarkAction } from './overview_returns.js';
 import type { PortfolioReturn } from './overview_returns.js';
-import { HomeScopeControl } from '../components/home_scope_control.js';
+import { PortfolioSelect } from '../components/portfolio_select.js';
 import { usePortfolios } from '../components/portfolios_provider.js';
 import {
   SkeletonChart,
@@ -558,12 +558,14 @@ export const OverviewView = ({
   const header = (
     <header className="flex flex-wrap items-start justify-between gap-3">
       <div className="min-w-0">
-        <h1 className="text-screen-title leading-7 font-semibold">Visão geral</h1>
+        <h1 className="text-screen-title leading-7 font-semibold">
+          Visão geral de Investimentos
+        </h1>
         <p className="truncate text-xs text-ink-3">{subtitle}</p>
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <HomeScopeControl scope="investimentos" portfolioId={portfolioId} />
+        <PortfolioSelect portfolioId={portfolioId} pathFor={routes.investments} />
         <PeriodControl
           value={period}
           onChange={onPeriodChange}
@@ -660,7 +662,7 @@ export const OverviewView = ({
                 overview.scope.portfolio_id === null ? null : overview.scope.name
               }
               portfolioHref={(id) =>
-                routes.home('investimentos', shared.slugs.get(id) ?? ALL_SCOPE)
+                routes.investments(shared.slugs.get(id) ?? ALL_SCOPE)
               }
             />
           </div>

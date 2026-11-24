@@ -97,7 +97,7 @@ export type PositionsScreenProps = {
    * da linha: em Todas as carteiras a mesma ação abre o papel na carteira certa.
    */
   readonly onOpenAsset: (slug: string, portfolioId: string | null) => void;
-  /** Abre Lançamentos filtrado por este ativo. */
+  /** Abre Movimentações filtrado por este ativo. */
   readonly onOpenStatement?: ((search: string) => void) | undefined;
 };
 

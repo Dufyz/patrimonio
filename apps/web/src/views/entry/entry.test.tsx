@@ -90,7 +90,7 @@ const show = (
   render(
     <PreferencesProvider>
       <ShortcutProvider>
-        <Modal title="Novo lançamento" open onClose={onCancel}>
+        <Modal title="Nova movimentação" open onClose={onCancel}>
           <TradeFormView
             kind={kind}
             reference={reference}
@@ -125,7 +125,7 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-describe('lançamento de compra e venda', () => {
+describe('movimentação de compra e venda', () => {
   it('mostra o antes → depois que a api calculou, sem aproximar na tela', async () => {
     const user = userEvent.setup();
     show();

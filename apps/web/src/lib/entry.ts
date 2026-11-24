@@ -22,7 +22,7 @@ import { compareDecimal, parseDecimal } from './decimal.js';
 import { parseAmountInput } from './positions.js';
 
 /**
- * T-10 · O que os formulários de lançamento decidem por conta própria.
+ * T-10 · O que os formulários de movimentação decidem por conta própria.
  *
  * O formulário é um espelho do contrato da `api`: cada campo digitado vira o
  * corpo que o schema da operação aceita, e o schema é o mesmo que a `api` usa.
@@ -54,8 +54,7 @@ export type EntryField =
   | 'amount'
   | 'payoutKind'
   | 'netAmount'
-  | 'factor'
-  | 'account';
+  | 'factor';
 
 export type FieldErrors = Readonly<Partial<Record<EntryField, string>>>;
 
@@ -203,7 +202,7 @@ const requireId = (
 
 export type TradeKind = 'buy' | 'sell';
 
-/** O papel do catálogo que ainda não é ativo: nasce junto com o lançamento. */
+/** O papel do catálogo que ainda não é ativo: nasce junto com a movimentação. */
 export type NewAssetDraft = {
   readonly ticker: string;
   readonly name: string;
@@ -408,7 +407,7 @@ export const buildPayoutBody = (form: PayoutForm): Built<CreatePayoutBody> => {
 };
 
 /* -------------------------------------------------------------------------- */
-/* Editar lançamento                                                          */
+/* Editar movimentação                                                          */
 
 export type EditForm = {
   readonly date: string;
@@ -419,8 +418,6 @@ export type EditForm = {
   readonly tax: string;
   readonly portfolioId: string;
   readonly institutionId: string;
-  /** De onde saiu (aporte) ou para onde foi (resgate, provento): conta ou `OUTSIDE_ACCOUNT`. */
-  readonly account: string;
 };
 
 /**
@@ -440,10 +437,7 @@ export const inputValue = (value: string | null): string => {
   return parts.negative && body !== '0' ? `-${body}` : body;
 };
 
-export const editFormOf = (
-  transaction: TransactionResource,
-  accountId: string | null = null,
-): EditForm => ({
+export const editFormOf = (transaction: TransactionResource): EditForm => ({
   date: transaction.trade_date,
   settlement: transaction.settlement_date,
   quantity: inputValue(transaction.quantity),
@@ -452,7 +446,6 @@ export const editFormOf = (
   tax: inputValue(transaction.tax_withheld),
   portfolioId: transaction.portfolio_id,
   institutionId: transaction.institution_id,
-  account: accountId ?? 'fora',
 });
 
 export type BuiltEdit =
@@ -477,7 +470,6 @@ export const buildUpdateBody = (
   original: TransactionResource,
   form: EditForm,
   transactionId: string,
-  originalAccount: string | null = null,
 ): BuiltEdit => {
   const errors: Partial<Record<EntryField, string>> = {};
   const changed: EntryField[] = [];
@@ -555,12 +547,6 @@ export const buildUpdateBody = (
 
   text('portfolio', 'portfolio_id', form.portfolioId, original.portfolio_id);
   text('institution', 'institution_id', form.institutionId, original.institution_id);
-
-  const account = form.account === 'fora' ? null : form.account;
-  if (original.kind !== 'corporate_event' && account !== originalAccount) {
-    body['account_id'] = account;
-    changed.push('account');
-  }
 
   if (Object.keys(errors).length > 0) return { ok: false, errors };
 
@@ -728,7 +714,7 @@ export const TOTAL_LABEL: Readonly<Record<EffectKind, string>> = {
 };
 
 /* -------------------------------------------------------------------------- */
-/* Tipos de lançamento da janela                                              */
+/* Tipos de movimentação da janela                                              */
 
 export type EntryTab = 'buy' | 'sell' | 'payout' | 'event';
 
@@ -743,7 +729,7 @@ export const ENTRY_TABS: readonly {
 ];
 
 /**
- * "Duplicar": abre um lançamento novo já com o ativo, a carteira e os números
+ * "Duplicar": abre uma movimentação nova já com o ativo, a carteira e os números
  * do que se duplica — a data volta a ser hoje. Só compra e venda carregam os
  * números; as demais abas abrem no tipo certo, no mesmo ativo e carteira. Evento
  * não se duplica: sem aba que o lance, a ação não existe.
@@ -819,23 +805,15 @@ export const newAttemptKey = (): string => globalThis.crypto.randomUUID();
 export type EntryReference = {
   readonly portfolios: readonly { readonly id: string; readonly name: string }[];
   readonly institutions: readonly { readonly id: string; readonly name: string }[];
-  /** As contas de Finanças: de onde sai o aporte e para onde vai o resgate. */
-  readonly accounts?: readonly { readonly id: string; readonly name: string }[];
 };
 
 export const referenceOf = (
   settings: Settings,
   institutions: readonly { readonly id: string; readonly name: string }[],
-  accounts: readonly { readonly id: string; readonly name: string }[] = [],
 ): EntryReference => ({
   portfolios: settings.portfolios.map(({ id, name }) => ({ id, name })),
   institutions: institutions.map(({ id, name }) => ({ id, name })),
-  accounts,
 });
-
-/** "Fora do app": a operação entra na carteira sem mexer em nenhuma conta. */
-export const OUTSIDE_ACCOUNT = 'fora';
-export const LAST_ACCOUNT_KEY = 'patrimonio.entry.account';
 
 /** A data de hoje no relógio de quem digita — não em UTC, que às 22h já é amanhã. */
 export const todayDateOnly = (now: Date = new Date()): string =>

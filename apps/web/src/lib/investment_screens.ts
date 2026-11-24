@@ -3,14 +3,12 @@ import type { IconName } from '../components/icon.js';
 /**
  * NAV-03 · As telas de carteira.
  *
- * A barra lateral lista Posições, Estratégia, Objetivos e Projeção. Em "Todas as
+ * A barra lateral lista Visão geral, Movimentações, Posições, Estratégia, Objetivos e Projeção. Em "Todas as
  * carteiras" a Estratégia não existe e Objetivos é o panorama, só leitura; em
  * uma carteira entram a Estratégia e o Objetivo (no singular). O identificador é
  * o caminho.
  *
- * Visão geral (escopo Investimentos da raiz) segue roteável, mas fora da barra:
- * vira o painel da Visão geral unificada. O endereço antigo de Lançamentos
- * redireciona para Lançamentos (LAN-21).
+ * A Visão geral de Investimentos abre o grupo (`/carteiras/<escopo>/visao-geral`).
  */
 
 export type InvestmentScreen = {
@@ -30,11 +28,19 @@ export type InvestmentScreen = {
 export const INVESTMENT_SCREENS: readonly InvestmentScreen[] = [
   {
     id: 'visao-geral',
-    sidebar: false,
+    sidebar: true,
     label: 'Visão geral',
     icon: 'grid',
     consolidated: true,
-    shortcut: 'overview',
+    shortcut: 'inv_overview',
+  },
+  {
+    id: 'movimentacoes',
+    sidebar: true,
+    label: 'Movimentações',
+    icon: 'swap',
+    consolidated: true,
+    shortcut: 'inv_movements',
   },
   {
     id: 'posicoes',

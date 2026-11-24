@@ -4,7 +4,7 @@ import { Callout } from './fields.js';
 import { submitKeys } from './hooks.js';
 
 /**
- * T-10 · A moldura de todo formulário de lançamento: os atalhos e o rodapé.
+ * T-10 · A moldura de todo formulário de movimentação: os atalhos e o rodapé.
  *
  * ⌘↵ salva, ⇧↵ salva e abre outro, Esc fecha e descarta (quem fecha é o modal).
  * O rodapé é o mesmo em todos os modais — Cancelar e a ação principal à direita,

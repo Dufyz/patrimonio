@@ -146,7 +146,7 @@ export const PortfolioDialog = ({
 
 /**
  * Excluir a carteira (prancha 15 D). Uma carteira pode ser excluída com o
- * conteúdo que tiver, e excluir significa excluir tudo: lançamentos, posições,
+ * conteúdo que tiver, e excluir significa excluir tudo: movimentações, posições,
  * estratégia, objetivo e o histórico de patrimônio dela. Como não há volta, o
  * botão só destrava depois de dois checks — marcar que entendeu o que some e
  * digitar o nome da carteira.

@@ -108,7 +108,7 @@ export const endOfMonth = (date: DateOnly): DateOnly => {
 
 /**
  * O intervalo que o período representa hoje. `inception` é a data do primeiro
- * lançamento da carteira; sem ela, "Início" não tem como ser diferente de
+ * movimentação da carteira; sem ela, "Início" não tem como ser diferente de
  * "tudo que existe", e o começo fica no próprio hoje.
  */
 export const resolvePeriod = (

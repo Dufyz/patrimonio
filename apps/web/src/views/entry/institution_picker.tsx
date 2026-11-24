@@ -6,7 +6,7 @@ import type { ControlProps } from './fields.js';
 import { Input } from './fields.js';
 
 /**
- * A instituição do lançamento.
+ * A instituição da movimentação.
  *
  * O catálogo brasileiro tem centenas de linhas, então a escolha é uma busca, e
  * não uma lista. A pessoa só escolhe: o catálogo vem da carga, e não se cria

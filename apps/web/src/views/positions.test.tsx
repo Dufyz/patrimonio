@@ -660,14 +660,14 @@ describe('tela de Posições', () => {
     expect(screen.getAllByText('5,8%').length).toBeGreaterThan(0);
   });
 
-  it('POS-07 · N e o botão Lançamento abrem o modal já na carteira do escopo', async () => {
+  it('POS-07 · N e o botão Movimentação abrem o modal já na carteira do escopo', async () => {
     show();
     await screen.findByText('28 posições');
 
     await userEvent.keyboard('n');
     expect(entry.openEntry).toHaveBeenLastCalledWith({ tab: 'buy', portfolioId: 'p1' });
 
-    await userEvent.click(screen.getByRole('button', { name: /^Lançamento/ }));
+    await userEvent.click(screen.getByRole('button', { name: /^Movimentação/ }));
     expect(entry.openEntry).toHaveBeenLastCalledWith({ tab: 'buy', portfolioId: 'p1' });
     expect(entry.openEntry).toHaveBeenCalledTimes(2);
   });

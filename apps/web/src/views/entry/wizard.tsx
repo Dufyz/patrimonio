@@ -1,7 +1,7 @@
 import { Button } from '../../components/primitives.js';
 
 /**
- * O que o segundo passo do lançamento recebe do assistente: o resumo do que foi
+ * O que o segundo passo da movimentação recebe do assistente: o resumo do que foi
  * escolhido no primeiro, o caminho de volta e o "salvar e novo", que volta ao
  * primeiro passo em vez de limpar um campo que já não existe.
  */

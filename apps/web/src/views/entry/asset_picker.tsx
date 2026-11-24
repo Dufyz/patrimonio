@@ -15,7 +15,7 @@ import { Icon } from '../../components/icon.js';
 import { FixedIncomeDialog } from '../registers/fixed_income_dialog.js';
 
 /**
- * T-10 · O ativo do lançamento.
+ * T-10 · O ativo da movimentação.
  *
  * Um campo de busca que escolhe de uma lista, como a prancha 13 desenha: o
  * código em destaque, o nome ao lado e "você tem 500" à direita. A busca é a
@@ -25,12 +25,12 @@ import { FixedIncomeDialog } from '../registers/fixed_income_dialog.js';
  * O campo não guarda texto solto: enquanto a pessoa digita, o ativo escolhido
  * é desfeito, e o formulário só vale de novo quando ela escolher um da lista.
  * Um ticker digitado e nunca escolhido seria o erro mais caro desta tela — o
- * lançamento de um papel parecido.
+ * movimentação de um papel parecido.
  */
 
 /** O que o formulário guarda do ativo escolhido. */
 export type PickedAsset = {
-  /** Nulo no papel do catálogo, que só vira ativo no lançamento. */
+  /** Nulo no papel do catálogo, que só vira ativo na movimentação. */
   readonly id: string | null;
   readonly instrument?: NewAssetDraft | null;
   /** O código, ou o nome quando o ativo não tem um código que alguém reconheça. */
@@ -117,7 +117,7 @@ export const AssetPicker = ({
   readonly onBlur?: () => void;
   readonly control: ControlProps;
   readonly invalid: boolean;
-  /** A carteira em que o lançamento vai: é nela que a busca mede o que a pessoa tem. */
+  /** A carteira em que a movimentação vai: é nela que a busca mede o que a pessoa tem. */
   readonly portfolioId: string | null;
   /** A busca no banco. Troca-se nos testes; a identidade precisa ser estável. */
   readonly search?: AssetSearch;

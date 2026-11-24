@@ -43,7 +43,7 @@ export const EventFormView = ({
     institutionId: string | null,
   ) => void;
   readonly onCancel: () => void;
-  /** No assistente do lançamento: o resumo, o Voltar e o "salvar e novo". */
+  /** No assistente da movimentação: o resumo, o Voltar e o "salvar e novo". */
   readonly wizard?: EntryWizard | undefined;
 }): React.ReactElement => {
   const [asset, setAsset] = useState<PickedAsset | null>(seed.asset);

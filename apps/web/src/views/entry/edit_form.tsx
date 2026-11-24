@@ -1,7 +1,6 @@
 import type { TransactionResource } from '@patrimonio/contracts';
 import { useEffect, useMemo, useState } from 'react';
 
-import { fetchBook } from '../../api/book.js';
 import { fetchTransaction, previewUpdate, updateTransaction } from '../../api/entry.js';
 import type { SaveReceipt } from '../../api/entry.js';
 import { deleteTransaction } from '../../api/transactions.js';
@@ -33,9 +32,9 @@ import { InstitutionPicker } from './institution_picker.js';
 import { usePreview, useSave } from './hooks.js';
 
 /**
- * T-10 · Editar lançamento (prancha 17B).
+ * T-10 · Editar movimentação (prancha 17B).
  *
- * Três coisas distinguem a edição do lançamento novo:
+ * Três coisas distinguem a edição da movimentação nova:
  *
  * - **o que mudou fica marcado**, com o valor de antes ao lado do campo — em
  *   um formulário de dez campos, achar o que se mexeu é o trabalho que a tela
@@ -44,7 +43,7 @@ import { usePreview, useSave } from './hooks.js';
  *   data mais antiga entre a original e a nova muda. O aviso diz a partir de
  *   quando, em vez de uma frase genérica;
  * - **Excluir** fica à esquerda e em vermelho, longe de Salvar, e passa por
- *   confirmação que nomeia o lançamento. A exclusão tem desfazer.
+ *   confirmação que nomeia a movimentação. A exclusão tem desfazer.
  */
 
 type Loaded =
@@ -53,32 +52,12 @@ type Loaded =
   | {
       readonly status: 'ready';
       readonly transaction: TransactionResource;
-      /** A conta da perna financeira; nulo é "Fora do app". */
-      readonly accountId: string | null;
     };
-
-/**
- * A conta ligada ao aporte ou resgate vem da perna financeira, que o livro
- * mostra na linha da transação; provento guarda a conta na própria transação.
- */
-const accountOf = async (
-  transaction: TransactionResource,
-  signal: AbortSignal,
-): Promise<string | null> => {
-  const own = (transaction as { readonly account_id?: string | null }).account_id;
-  if (own !== undefined && own !== null) return own;
-  if (transaction.kind === 'corporate_event') return null;
-  const book = await fetchBook(
-    { from: transaction.trade_date, to: transaction.trade_date, limit: 200 },
-    signal,
-  );
-  return book.rows.find((row) => row.id === transaction.id)?.account_id ?? null;
-};
 
 const effectKindOf = (transaction: TransactionResource): EffectKind =>
   transaction.kind === 'buy' || transaction.kind === 'sell' ? transaction.kind : 'payout';
 
-/** O lançamento, carregado; o formulário só existe quando ele chegou. */
+/** A movimentação, carregado; o formulário só existe quando ele chegou. */
 export const EditEntry = ({
   transactionId,
   reference,
@@ -101,13 +80,8 @@ export const EditEntry = ({
     setLoaded({ status: 'loading' });
 
     fetchTransaction(transactionId, controller.signal)
-      .then(async (transaction) => {
-        const accountId = await accountOf(transaction, controller.signal).catch(
-          () => null,
-        );
-        if (!controller.signal.aborted) {
-          setLoaded({ status: 'ready', transaction, accountId });
-        }
+      .then((transaction) => {
+        if (!controller.signal.aborted) setLoaded({ status: 'ready', transaction });
       })
       .catch((cause: unknown) => {
         if (controller.signal.aborted) return;
@@ -153,7 +127,6 @@ export const EditEntry = ({
   return (
     <EditFormView
       transaction={loaded.transaction}
-      accountId={loaded.accountId}
       reference={reference}
       assetLabel={assetLabel}
       onSaved={onSaved}
@@ -196,7 +169,6 @@ const before = (changed: boolean, was: string): string | undefined =>
 
 export const EditFormView = ({
   transaction,
-  accountId = null,
   reference,
   assetLabel,
   onSaved,
@@ -204,17 +176,13 @@ export const EditFormView = ({
   onCancel,
 }: {
   readonly transaction: TransactionResource;
-  readonly accountId?: string | null;
   readonly reference: EntryReference;
   readonly assetLabel?: string | undefined;
   readonly onSaved: (receipt: SaveReceipt) => void;
   readonly onDeleted: (receipt: DeletionReceipt) => void;
   readonly onCancel: () => void;
 }): React.ReactElement => {
-  const original = useMemo(
-    () => editFormOf(transaction, accountId),
-    [transaction, accountId],
-  );
+  const original = useMemo(() => editFormOf(transaction), [transaction]);
   const [form, setForm] = useState<EditForm>(original);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -224,8 +192,8 @@ export const EditFormView = ({
     setForm((current) => ({ ...current, [key]: value }));
 
   const built = useMemo(
-    () => buildUpdateBody(transaction, form, transaction.id, accountId),
-    [transaction, form, accountId],
+    () => buildUpdateBody(transaction, form, transaction.id),
+    [transaction, form],
   );
 
   const hasChanges = built.ok && built.changed.length > 0;
@@ -496,31 +464,6 @@ export const EditFormView = ({
             )}
           </Field>
         </div>
-
-        <Field
-          label={transaction.kind === 'buy' ? 'Sai da conta' : 'Entra na conta'}
-          error={visible.show('account')}
-          hint={before(
-            changed('account'),
-            accountId === null
-              ? 'Fora do app'
-              : (reference.accounts?.find((item) => item.id === accountId)?.name ?? ''),
-          )}
-        >
-          {(control) => (
-            <Select
-              {...control}
-              invalid={control['aria-invalid']}
-              changed={changed('account')}
-              options={[
-                ...(reference.accounts ?? []),
-                { id: 'fora', name: 'Fora do app (só histórico)' },
-              ]}
-              value={form.account}
-              onChange={(event) => set('account', event.target.value)}
-            />
-          )}
-        </Field>
 
         {hasChanges ? (
           <EffectPanel

@@ -9,7 +9,7 @@ import { useSubmit } from './use_submit.js';
  * A confirmação de exclusão dos cadastros (prancha 14 E e F, prancha 15 D).
  *
  * Nomeia o que sai e diz o que acontece com o que está ligado a ele. Quando o
- * cadastro tem uso — lançamentos, posições —, a `api` recusa, e a recusa chega
+ * cadastro tem uso — movimentações, posições —, a `api` recusa, e a recusa chega
  * aqui como aviso dentro do modal, com a razão dela: excluir um ativo com
  * histórico apagaria a rentabilidade passada, e o bloqueio existe por isso.
  *
@@ -39,7 +39,7 @@ export const DeleteDialog = ({
   readonly canConfirm?: boolean;
   /** O que impede a exclusão, em uma frase. Preenchido, o botão destrutivo não aparece. */
   readonly blocked?: string | null | undefined;
-  /** A saída oferecida quando bloqueado: "Ver lançamentos". */
+  /** A saída oferecida quando bloqueado: "Ver movimentações". */
   readonly blockedAction?: { readonly label: string; readonly onClick: () => void };
   /** Conteúdo extra entre a frase e o rodapé — a confirmação por nome, por exemplo. */
   readonly children?: React.ReactNode;

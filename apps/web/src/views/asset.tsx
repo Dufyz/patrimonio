@@ -97,7 +97,7 @@ export type AssetScreenProps = {
   readonly portfolioId: string;
   readonly scopeLabel: string;
   readonly onBack: () => void;
-  /** Abre Lançamentos filtrado por este ativo. */
+  /** Abre Movimentações filtrado por este ativo. */
   readonly onOpenStatement?: ((search: string) => void) | undefined;
 };
 
@@ -601,7 +601,7 @@ const QUANTITY_NOUNS: Readonly<Record<string, string>> = {
  * A faixa de números do topo (prancha 14): quatro células que respondem "quanto
  * tenho, quanto pus, quanto rendeu e quanto pesa", e uma linha de apoio com o
  * que explica o resultado. Posição zerada não mostra zeros: diz que está zerada
- * e, se o papel já teve lançamentos, mostra o que ele rendeu na vida — é o que
+ * e, se o papel já teve movimentações, mostra o que ele rendeu na vida — é o que
  * permite abrir um papel vendido e ainda ver a conta dele.
  */
 const KpiStrip = ({
@@ -1434,9 +1434,9 @@ const percentText = (ratio: string): string => {
 /* -------------------------------------------------------------------------- */
 
 /**
- * O histórico do ativo: cada lançamento em uma linha, com filtro por tipo e as
- * mesmas ações de Lançamentos — editar, duplicar e excluir (com desfazer).
- * A auditoria em lote e a coluna "Efeito" continuam sendo de Lançamentos
+ * O histórico do ativo: cada movimentação em uma linha, com filtro por tipo e as
+ * mesmas ações de Movimentações — editar, duplicar e excluir (com desfazer).
+ * A auditoria em lote e a coluna "Efeito" continuam sendo de Movimentações
  * (T-04), que o menu do ativo abre já filtrada por ele.
  */
 const HistoryPanel = ({

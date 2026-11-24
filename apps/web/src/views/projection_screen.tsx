@@ -27,7 +27,7 @@ import {
 import { CONTRIBUTIONS_COLOR, resultColor } from '../lib/overview.js';
 import { SEMANTIC_COLORS } from '../lib/tokens.js';
 import { useResource } from '../lib/use_resource.js';
-import { Input, Select } from './entry/fields.js';
+import { Input, MoneyInput, Select } from './entry/fields.js';
 
 /**
  * PRJ-02..08 · Projeção: quanto as carteiras valem daqui para a frente se o
@@ -508,12 +508,10 @@ const Loaded = ({
                             key={rule.key}
                             className="flex flex-wrap items-center gap-2"
                           >
-                            <Input
+                            <MoneyInput
                               invalid={error === 'Valor inválido'}
-                              numeric
-                              inputMode="decimal"
                               aria-label={`Valor da regra ${index + 1} de ${item.name}`}
-                              placeholder="R$ por mês"
+                              placeholder="0,00"
                               className="w-32"
                               value={rule.amount}
                               onChange={(event) => change({ amount: event.target.value })}

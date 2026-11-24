@@ -53,7 +53,7 @@ const show = () =>
   render(
     <PreferencesProvider>
       <ShortcutProvider>
-        <Modal title="Novo lançamento" open onClose={onCancel}>
+        <Modal title="Nova movimentação" open onClose={onCancel}>
           <EventFormView
             seed={{
               asset: { id: ASSET, label: 'ITUB4', name: 'Itaú Unibanco', held: '100' },

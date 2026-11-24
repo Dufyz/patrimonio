@@ -22,13 +22,13 @@ import { request } from './client.js';
 import type { Parser } from './client.js';
 
 /**
- * T-10 · Os pedidos que os modais de lançamento fazem.
+ * T-10 · Os pedidos que os modais de movimentação fazem.
  *
  * Duas famílias, e a diferença entre elas é o que a tela nunca pode esquecer:
  * **preview** não grava nada e roda o mesmo plano que a gravação roda — por isso
  * os números do modal são os que ficam gravados —, e **salvar** grava, leva
  * `Idempotency-Key` e enfileira o recálculo. Nenhuma das duas é otimista: o
- * lançamento só aparece na tela depois que a `api` confirma.
+ * movimentação só aparece na tela depois que a `api` confirma.
  */
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -47,7 +47,7 @@ const inside = <T>(key: string, schema: Parser<T>): Parser<T> => ({
 export type SaveReceipt = {
   readonly message: string;
   readonly queued: boolean;
-  /** O lançamento gravado, quando a resposta traz um só. */
+  /** A movimentação gravada, quando a resposta traz um só. */
   readonly transaction: TransactionResource | null;
 };
 
@@ -145,39 +145,6 @@ export const createTransaction = (
   attemptKey: string,
 ): Promise<SaveReceipt> => save('/api/transactions', 'POST', body, attemptKey);
 
-/**
- * Compra e venda que também movem dinheiro de uma conta (o livro único): a
- * mesma operação de `createTransaction`, gravada por `/ledger/aportes` e
- * `/ledger/resgates`, que criam a perna da conta junto. `account_id` nulo é
- * "Fora do app" (só histórico).
- */
-const ledgerReceipt = (message: string): Parser<SaveReceipt> => ({
-  parse: (value) => {
-    const recalculation = isRecord(value) ? value['recalculation'] : null;
-    return {
-      message,
-      queued: recalculation !== null && recalculation !== undefined,
-      transaction: null,
-    };
-  },
-});
-
-export const createLedgerTrade = (
-  kind: 'buy' | 'sell',
-  body: CreateTransactionBody,
-  accountId: string | null,
-  attemptKey: string,
-): Promise<SaveReceipt> =>
-  request(
-    kind === 'buy' ? '/api/ledger/aportes' : '/api/ledger/resgates',
-    ledgerReceipt(kind === 'buy' ? 'Aporte lançado.' : 'Resgate lançado.'),
-    {
-      method: 'POST',
-      body: JSON.stringify({ ...body, account_id: accountId }),
-      headers: { 'Idempotency-Key': attemptKey },
-    },
-  );
-
 export const createPayout = (
   body: CreatePayoutBody,
   attemptKey: string,
@@ -242,7 +209,7 @@ export const applyCorporateEvent = async (
 /* -------------------------------------------------------------------------- */
 /* Leitura                                                                    */
 
-/** O lançamento que o modal de edição abre. */
+/** A movimentação que o modal de edição abre. */
 export const fetchTransaction = (
   id: string,
   signal?: AbortSignal,

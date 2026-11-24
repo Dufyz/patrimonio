@@ -43,13 +43,13 @@ describe('período', () => {
     });
   });
 
-  it('"início" usa a data do primeiro lançamento da carteira', () => {
+  it('"início" usa a data do primeiro movimentação da carteira', () => {
     expect(
       resolvePeriod({ kind: 'preset', preset: 'inicio' }, HOJE, '2021-03-15').from,
     ).toBe('2021-03-15');
   });
 
-  it('carteira sem lançamento nenhum não inventa um começo', () => {
+  it('carteira sem movimentação nenhum não inventa um começo', () => {
     expect(resolvePeriod({ kind: 'preset', preset: 'inicio' }, HOJE, null)).toEqual({
       from: HOJE,
       to: HOJE,

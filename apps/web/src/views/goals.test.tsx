@@ -383,7 +383,7 @@ describe('GoalsView', () => {
         screen.getByRole('heading', { name: 'Excluir Independência financeira?' }),
       ).toBeTruthy();
       expect(
-        screen.getByText(/Posições, lançamentos e patrimônio não mudam/),
+        screen.getByText(/Posições, movimentações e patrimônio não mudam/),
       ).toBeTruthy();
       expect(vi.mocked(deleteGoal)).not.toHaveBeenCalled();
     });

@@ -7,14 +7,7 @@ import type { SaveReceipt } from '../../api/entry.js';
 import { Money, Quantity } from '../../components/number.js';
 import { Segmented } from '../../components/primitives.js';
 import { PAYOUT_KIND_LABELS } from '../../lib/asset_page.js';
-import {
-  buildPayoutBody,
-  effectRows,
-  fieldOfApiMessage,
-  LAST_ACCOUNT_KEY,
-  OUTSIDE_ACCOUNT,
-} from '../../lib/entry.js';
-import { browserStorage, readRaw } from '../../lib/preferences.js';
+import { buildPayoutBody, effectRows, fieldOfApiMessage } from '../../lib/entry.js';
 import type {
   EntryField,
   EntryReference,
@@ -36,7 +29,7 @@ import { previewValue, usePreview, useSave } from './hooks.js';
  * T-10 · Provento (prancha 13B).
  *
  * A quantidade que recebe **não é digitada**: ela é a posição na data-com,
- * calculada pelos lançamentos, e o formulário a mostra assim que o preview
+ * calculada pelas movimentações, e o formulário a mostra assim que o preview
  * responde. Digitar esse número é a forma mais fácil de o provento ficar errado
  * seis meses depois de uma compra esquecida — e por isso o campo é só leitura.
  *
@@ -80,7 +73,7 @@ export const PayoutFormView = ({
     institutionId: string | null,
   ) => void;
   readonly onCancel: () => void;
-  /** No assistente do lançamento: o resumo, o Voltar e o "salvar e novo". */
+  /** No assistente da movimentação: o resumo, o Voltar e o "salvar e novo". */
   readonly wizard?: EntryWizard | undefined;
 }): React.ReactElement => {
   const [asset, setAsset] = useState<PickedAsset | null>(seed.asset ?? null);
@@ -95,13 +88,6 @@ export const PayoutFormView = ({
   const [portfolioId, setPortfolioId] = useState(seed.portfolioId);
   const [institutionId, setInstitutionId] = useState(seed.institutionId);
   const [received, setReceived] = useState(false);
-  // Livro único: o provento entra numa conta (ou fica "Fora do app").
-  const accounts = reference.accounts ?? [];
-  const [accountId, setAccountId] = useState<string>(() => {
-    const last = readRaw(browserStorage(), LAST_ACCOUNT_KEY);
-    return last !== null && accounts.some((a) => a.id === last) ? last : OUTSIDE_ACCOUNT;
-  });
-
   const built = useMemo(
     () =>
       buildPayoutBody({
@@ -150,12 +136,7 @@ export const PayoutFormView = ({
     visible.attempt();
     if (!built.ok) return;
 
-    const receipt = await save.run((key) =>
-      createPayout(
-        { ...built.body, account_id: accountId === OUTSIDE_ACCOUNT ? null : accountId },
-        key,
-      ),
-    );
+    const receipt = await save.run((key) => createPayout(built.body, key));
     if (receipt !== null) onSaved(receipt, false, institutionId);
   };
 
@@ -386,24 +367,6 @@ export const PayoutFormView = ({
           )}
         </Field>
       </div>
-
-      <Field
-        label="Entra na conta"
-        hint="Provento é rendimento: entra na conta, fora de Receitas."
-      >
-        {(control) => (
-          <Select
-            {...control}
-            invalid={false}
-            options={[
-              ...accounts,
-              { id: OUTSIDE_ACCOUNT, name: 'Fora do app (só histórico)' },
-            ]}
-            value={accountId}
-            onChange={(event) => setAccountId(event.target.value)}
-          />
-        )}
-      </Field>
 
       {received || preview.status === 'error' ? (
         <EffectPanel
