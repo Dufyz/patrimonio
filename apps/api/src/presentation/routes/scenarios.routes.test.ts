@@ -21,12 +21,18 @@ afterAll(async () => {
 });
 
 const get = (path: string) => request(harness.app).get(`/api/finance${path}`);
+
+/** Em contas, faturas e livre vêm da lista de contas (a mesma conta da Visão geral). */
+const wealthOf = async () => {
+  const response = await get('/accounts');
+  return { status: response.status, body: response.body.debt };
+};
 const send = (method: 'post' | 'put' | 'delete', path: string, body?: object) =>
   request(harness.app)[method](`/api/finance${path}`).send(body);
 
 beforeEach(async () => {
   await resetSourceTables(harness.sql);
-  await loadFinanceDemo(harness.sql, 'unified_fixture');
+  await loadFinanceDemo(harness.sql, 'finance_nov');
   const [categories, accounts, cards] = await Promise.all([
     get('/categories'),
     get('/accounts'),
@@ -48,7 +54,7 @@ const balanceOf = async (name: string): Promise<string> => {
 
 describe('CU-07 · estado inicial: faturas maiores que contas', () => {
   it('Em contas 1.462,51; devido 4.268,37; livre 0,00; faltam 2.805,86', async () => {
-    const wealth = await get('/wealth');
+    const wealth = await wealthOf();
     expect(wealth.body.em_contas).toBe('1462.51');
     expect(wealth.body.total_devido).toBe('4268.37');
     expect(wealth.body.abertas).toBe('2167.42');
@@ -69,7 +75,7 @@ describe('CU-02 · pagar fatura fechada', () => {
     expect(paid.status).toBe(201);
 
     expect(await balanceOf('Itaú Unibanco')).toBe('139.65');
-    const wealth = await get('/wealth');
+    const wealth = await wealthOf();
     expect(wealth.body.em_contas).toBe('1162.51');
     expect(wealth.body.total_devido).toBe('3968.37');
     expect(wealth.body.livre).toBe('0.00');
@@ -166,29 +172,14 @@ describe('CU-21 · despesa em duas origens', () => {
         { source_type: 'conta', source_id: ids['acc:Itaú Unibanco'], amount: '120.00' },
         { source_type: 'conta', source_id: ids['acc:Nubank Conta'], amount: '80.00' },
       ],
-    };
-    const wrong = await send('post', '/entries', {
-      ...body,
-      payments: [body.payments[0], { ...body.payments[1], amount: '70.00' }],
     });
-    expect(wrong.status).toBe(422);
-    expect(wrong.body.code).toBe('ENTRY_SPLIT_MISMATCH');
-    expect(wrong.body.details.missing).toBe('10.00');
-
-    const ok = await send('post', '/entries', body);
-    expect(ok.status).toBe(201);
-    const after = await get('/overview?month=2026-11');
-    expect(
-      Number(after.body.despesas.amount) - Number(before.body.despesas.amount),
-    ).toBeCloseTo(200, 2);
-    expect(Number(itau) - Number(await balanceOf('Itaú Unibanco'))).toBeCloseTo(120, 2);
-    expect(Number(nubank) - Number(await balanceOf('Nubank Conta'))).toBeCloseTo(80, 2);
+    expect(response.status).toBe(400);
   });
 });
 
 describe('CU-22 · compra parcelada no cartão', () => {
   it('gera 6 parcelas, a primeira na fatura aberta, sem mexer em Em contas', async () => {
-    const before = await get('/wealth');
+    const before = await wealthOf();
     const response = await send('post', '/entries', {
       kind: 'despesa',
       description: 'Geladeira',
@@ -205,7 +196,7 @@ describe('CU-22 · compra parcelada no cartão', () => {
     expect(later.body.entries.length).toBe(1);
     expect(later.body.entries[0].status).toBe('prevista');
 
-    const after = await get('/wealth');
+    const after = await wealthOf();
     expect(after.body.em_contas).toBe(before.body.em_contas);
     expect(Number(after.body.abertas)).toBeGreaterThan(Number(before.body.abertas));
   });

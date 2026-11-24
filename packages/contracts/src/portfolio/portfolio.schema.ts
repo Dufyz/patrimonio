@@ -1,12 +1,7 @@
 import { normalizeBenchmark, parseBenchmark, RECALC_STATUSES } from '@patrimonio/domain';
 import { z } from 'zod';
 
-import {
-  dateOnly,
-  name,
-  percentString,
-  uuid,
-} from '../support/primitives.schema.js';
+import { dateOnly, name, percentString, uuid } from '../support/primitives.schema.js';
 
 /** O `web` itera o enum de `domain` em vez de repetir as opções. */
 export const recalcStatusSchema = z.enum(RECALC_STATUSES);
@@ -17,7 +12,10 @@ export const recalcStatusSchema = z.enum(RECALC_STATUSES);
  */
 export const benchmarkSchema = z
   .string()
-  .refine((value) => parseBenchmark(value) !== null, 'informe um benchmark como CDI, IPCA+6 ou 110%CDI')
+  .refine(
+    (value) => parseBenchmark(value) !== null,
+    'informe um benchmark como CDI, IPCA+6 ou 110%CDI',
+  )
   .transform((value) => normalizeBenchmark(value) ?? value);
 
 export const strategyTargetResourceSchema = z.object({

@@ -10,7 +10,7 @@ import type { ApiHarness } from '../../testing/harness.js';
  * Finanças serve. Cada teste é um par `QC-nn` e diz as duas rotas que não podem
  * divergir; o valor é o da demonstração de 24/10/2026, e o que se afirma é a
  * igualdade, não o número (os números absolutos da §2.3 estão em
- * `unified_fixture.test.ts`, no `calc`).
+ * `finance_nov.test.ts`, no `calc`).
  *
  * Os pares que dependem de carteiras (QC-01, 02, 12, 13, 15, 16, 21) moram na
  * suíte de Investimentos, que tem o fixture de posições.
@@ -55,17 +55,17 @@ const sum = (values: readonly string[]): string =>
 const max0 = (amount: bigint): bigint => (amount > 0n ? amount : 0n);
 
 type AccountRow = {
-  account: { id: string; in_wealth: boolean; archived: boolean };
+  account: { id: string; archived: boolean };
   balance: string;
 };
 type CardRow = { debt: { abertas: string; fechadas_a_pagar: string } };
 
 const inWealth = (rows: readonly AccountRow[]) =>
-  rows.filter((row) => row.account.in_wealth && !row.account.archived);
+  rows.filter((row) => !row.account.archived);
 
 describe('QC · contas, cartões e patrimônio', () => {
-  it('QC-03 Em contas: Visão geral = Contas = soma dos Extratos das contas no patrimônio', async () => {
-    const wealth = await get('/wealth');
+  it('QC-03 Em contas: Visão geral = Contas = soma dos Extratos das contas', async () => {
+    const wealth = (await get('/accounts')).debt;
     const overview = await get('/overview?month=2026-10');
     const { accounts } = (await get('/accounts')) as { accounts: AccountRow[] };
 
@@ -87,7 +87,7 @@ describe('QC · contas, cartões e patrimônio', () => {
   });
 
   it('QC-04 Faturas abertas: Visão geral = Cartões = soma das abertas de cada cartão', async () => {
-    const wealth = await get('/wealth');
+    const wealth = (await get('/accounts')).debt;
     const overview = await get('/overview?month=2026-10');
     const { cards } = (await get('/cards')) as { cards: CardRow[] };
 
@@ -96,7 +96,7 @@ describe('QC · contas, cartões e patrimônio', () => {
   });
 
   it('QC-05 Total devido = abertas + fechadas a pagar = soma de todas as faturas não pagas', async () => {
-    const wealth = await get('/wealth');
+    const wealth = (await get('/accounts')).debt;
     const { cards } = (await get('/cards')) as { cards: CardRow[] };
 
     expect(sum([wealth.abertas, wealth.fechadas_a_pagar])).toBe(wealth.total_devido);
@@ -106,35 +106,21 @@ describe('QC · contas, cartões e patrimônio', () => {
   });
 
   it('QC-07 Livre após faturas = máx(0; Em contas − total devido), e "falta" é o que sobra do outro lado', async () => {
-    const wealth = await get('/wealth');
+    const wealth = (await get('/accounts')).debt;
     const free = cents(wealth.em_contas) - cents(wealth.total_devido);
 
     expect(wealth.livre).toBe(text(max0(free)));
     expect(wealth.falta).toBe(text(max0(-free)));
   });
-
-  it('QC-06 Patrimônio = Em contas + Em carteiras (sem carteiras, o patrimônio não é inventado)', async () => {
-    const wealth = await get('/wealth');
-
-    if (wealth.em_carteiras === null) {
-      expect(wealth.patrimonio).toBeNull();
-    } else {
-      expect(wealth.patrimonio).toBe(sum([wealth.em_contas, wealth.em_carteiras]));
-    }
-  });
 });
 
 describe('QC · fluxo do mês', () => {
-  it('QC-09 Saldo do mês = Receitas − Despesas − Aportes, igual na Visão geral, em Lançamentos e no Livro', async () => {
+  it('QC-09 Saldo do mês = Receitas − Despesas, igual na Visão geral, em Lançamentos e no Livro', async () => {
     const overview = await get('/overview?month=2026-10');
     const entries = await get(`/entries?from=${MES.from}&to=${MES.to}`);
     const book = await get(`/book?from=${MES.from}&to=${MES.to}`);
 
-    const expected = text(
-      cents(book.totals.receitas) -
-        cents(book.totals.despesas) -
-        cents(book.totals.aportes),
-    );
+    const expected = text(cents(book.totals.receitas) - cents(book.totals.despesas));
 
     expect(book.totals.saldo_do_mes).toBe(expected);
     expect(entries.indicators.saldo).toBe(expected);
@@ -198,14 +184,13 @@ describe('QC · fluxo do mês', () => {
 
     expect(last.date).toBe(MES.to);
     expect(last.balance).toBe(forecast.balance);
-    // saldo = em contas + entradas − saídas − aportes − faturas
+    // saldo = em contas + entradas − saídas − faturas
     const parts = forecast.parts;
     expect(
       text(
         cents(parts.em_contas) +
           cents(parts.entradas) -
           cents(parts.saidas) -
-          cents(parts.aportes) -
           cents(parts.faturas),
       ),
     ).toBe(parts.saldo);

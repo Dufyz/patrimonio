@@ -152,7 +152,7 @@ export const updateAsset = (deps: AssetWriteDeps) =>
         if (usage.value.transactions > 0) {
           return failure(
             new ConflictError(
-              `O ativo tem ${usage.value.transactions} lançamento(s): só dá para ` +
+              `O ativo tem ${usage.value.transactions} movimentação(ões): só dá para ` +
                 'convertê-lo em caixinha (ou o contrário) enquanto não tiver nenhum. ' +
                 'Cadastre a caixinha nova e lance os aportes nela',
             ),
@@ -332,7 +332,7 @@ export const deleteAsset = (deps: AssetWriteDeps) =>
         if (usage.value.transactions > 0) {
           return failure(
             new ConflictError(
-              `O ativo tem ${usage.value.transactions} lançamento(s) em ` +
+              `O ativo tem ${usage.value.transactions} movimentação(ões) em ` +
                 `${usage.value.portfolios} carteira(s). Excluí-lo apagaria esse ` +
                 'histórico: arquive o ativo depois de zerar a posição',
             ),

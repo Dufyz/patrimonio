@@ -16,7 +16,7 @@ const load = (name: string): FinSnapshot =>
   (JSON.parse(readFileSync(join(seeds, name), 'utf8')) as { snapshot?: FinSnapshot })
     .snapshot ?? (JSON.parse(readFileSync(join(seeds, name), 'utf8')) as FinSnapshot);
 
-describe.each(['finance_demo.json', 'unified_fixture.json'])('%s', (file) => {
+describe.each(['finance_demo.json', 'finance_nov.json'])('%s', (file) => {
   const data = load(file);
 
   it('nenhum item de fatura é compra: compra é sempre lançamento', () => {

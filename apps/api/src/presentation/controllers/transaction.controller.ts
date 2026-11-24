@@ -7,6 +7,7 @@ import type {
   previewPayout,
   createTransaction,
   getTransaction,
+  listInvestmentBook,
   listTransactions,
   previewCorporateEvent,
   previewTransaction,
@@ -37,6 +38,7 @@ export type TransactionDeps = {
     readonly previewTransaction: ReturnType<typeof previewTransaction>;
     readonly previewCorporateEvent: ReturnType<typeof previewCorporateEvent>;
     readonly listTransactions: ReturnType<typeof listTransactions>;
+    readonly listInvestmentBook: ReturnType<typeof listInvestmentBook>;
     readonly getTransaction: ReturnType<typeof getTransaction>;
     readonly updateTransaction: ReturnType<typeof updateTransaction>;
     readonly previewUpdate: ReturnType<typeof previewUpdate>;
@@ -54,6 +56,7 @@ export type TransactionController = {
   readonly previewPayout: RequestHandler;
   readonly preview: RequestHandler;
   readonly list: RequestHandler;
+  readonly book: RequestHandler;
   readonly detail: RequestHandler;
   readonly update: RequestHandler;
   readonly previewUpdate: RequestHandler;
@@ -72,6 +75,19 @@ type ListQuery = {
   readonly from?: string;
   readonly to?: string;
   readonly pending_payouts?: boolean;
+};
+
+type BookQuery = {
+  readonly from?: string;
+  readonly to?: string;
+  readonly tipo?: ('APORTE' | 'RESGATE' | 'PROVENTO' | 'EVENTO')[];
+  readonly carteira?: string[];
+  readonly ativo?: string[];
+  readonly classe?: string[];
+  readonly q?: string;
+  readonly groupBy?: 'dia' | 'tipo' | 'ativo' | 'carteira';
+  readonly cursor?: string;
+  readonly limit?: number;
 };
 
 export const createTransactionController = (
@@ -137,7 +153,6 @@ export const createTransactionController = (
       transaction: result.value.transaction,
       preview: result.value.preview,
       quantity_at_record_date: result.value.quantity_at_record_date,
-      account: result.value.account,
       recalculation:
         result.value.queued === null
           ? null
@@ -171,7 +186,6 @@ export const createTransactionController = (
       transaction: result.value.transaction,
       expected_net_amount: result.value.expected_net_amount,
       difference: result.value.difference,
-      account: result.value.account,
       recalculation:
         result.value.queued === null
           ? null
@@ -282,6 +296,33 @@ export const createTransactionController = (
     });
   },
 
+  /** O livro de Investimentos: filtros, totais, grupos e cursor. */
+  book: async (request, response) => {
+    const query = validatedQuery<BookQuery>(request);
+
+    const result = await deps.usecases.listInvestmentBook({
+      from: query?.from,
+      to: query?.to,
+      filters: {
+        kinds: query?.tipo,
+        portfolios: query?.carteira,
+        assets: query?.ativo,
+        classes: query?.classe,
+        q: query?.q,
+      },
+      cursor: query?.cursor,
+      limit: query?.limit ?? 50,
+      group: query?.groupBy,
+    });
+
+    if (result.isFailure()) {
+      sendFailure(request, response, result.value);
+      return;
+    }
+
+    response.status(200).json(result.value);
+  },
+
   detail: async (request, response) => {
     const result = await deps.usecases.getTransaction(
       String(request.params['transaction_id']),
@@ -356,12 +397,7 @@ export const createTransactionController = (
   remove: async (request, response) => {
     const result = await deps.usecases.deleteTransaction(
       String(request.params['transaction_id']),
-      {
-        origin_request_id: request.requestId,
-        linked_expense: validatedQuery<
-          { despesa_ligada?: 'excluir' | 'manter' } | undefined
-        >(request)?.despesa_ligada,
-      },
+      { origin_request_id: request.requestId },
     );
 
     if (result.isFailure()) {

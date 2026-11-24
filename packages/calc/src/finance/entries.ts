@@ -21,7 +21,7 @@ import {
   findEntry,
   isActiveSource,
 } from './lookup.js';
-import { dec, min, money, splitInstallments, total } from './money.js';
+import { dec, money, splitInstallments, total } from './money.js';
 import { makePayment } from './recurring.js';
 
 /**
@@ -201,7 +201,7 @@ export const validateEntryDraft = (
     errors.push(
       rule(
         'ENTRY_CATEGORY_ARCHIVED',
-        'Categoria arquivada não aceita lançamentos novos.',
+        'Categoria arquivada não aceita movimentações novas.',
         {
           field: 'category_id',
         },
@@ -253,9 +253,13 @@ export const validateEntryDraft = (
       );
     } else if (!isActiveSource(data, source)) {
       errors.push(
-        rule('ENTRY_SOURCE_ARCHIVED', 'Origem arquivada não recebe lançamentos novos.', {
-          field: 'payments',
-        }),
+        rule(
+          'ENTRY_SOURCE_ARCHIVED',
+          'Origem arquivada não recebe movimentações novas.',
+          {
+            field: 'payments',
+          },
+        ),
       );
     } else if (draft.kind === 'receita' && source.type !== 'conta') {
       errors.push(
@@ -500,39 +504,16 @@ export const confirmEntry = (
   });
 };
 
-/** As partes atuais ajustadas a um valor novo: a primeira cede, a segunda leva o resto. */
+/** O pagamento ajustado a um valor novo: a primeira origem leva tudo. */
 const rescale = (entry: FinEntry, amount: Decimal): readonly PaymentDraft[] => {
-  const [first, second] = entry.payments;
-  if (first === undefined) return [];
-  if (second === undefined) {
-    return [
-      {
-        source_type: first.source_type,
-        source_id: first.source_id,
-        amount: money(amount),
-      },
-    ];
-  }
-  const firstPart = min(dec(first.amount), amount);
-  const rest = amount.minus(firstPart);
-  return rest.eq(0)
-    ? [
-        {
-          source_type: first.source_type,
-          source_id: first.source_id,
-          amount: money(firstPart),
-        },
-      ]
+  const [first] = entry.payments;
+  return first === undefined
+    ? []
     : [
         {
           source_type: first.source_type,
           source_id: first.source_id,
-          amount: money(firstPart),
-        },
-        {
-          source_type: second.source_type,
-          source_id: second.source_id,
-          amount: money(rest),
+          amount: money(amount),
         },
       ];
 };

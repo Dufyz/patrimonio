@@ -85,7 +85,6 @@ export const accountBody = z.object({
   role_tag: z.string().trim().max(30).nullable().optional(),
   opening_amount: nonNegativeDecimal,
   opening_date: dateOnly,
-  in_wealth: z.boolean().optional(),
 });
 export const listAccountsSchema = z.object({
   query: z.object({ month: finMonth.optional(), include_archived: flag }).optional(),
@@ -188,13 +187,11 @@ const source = z.object({ type: finSourceType, id: uuid });
 export const recurringBody = z.object({
   name: text(80),
   kind: finRecurringKind,
-  /** Aporte não tem categoria (LIV-11). */
+  /** Nulo (ou ausente) só na transferência. */
   category_id: uuid.nullable().optional(),
-  portfolio_id: uuid.nullable().optional(),
-  asset_id: uuid.nullable().optional(),
   source,
-  second_source: source.nullable().optional(),
-  covers_up_to: positiveDecimal.nullable().optional(),
+  /** Só transferência: a conta de destino. */
+  to_account_id: uuid.nullable().optional(),
   note: z.string().trim().max(200).nullable().optional(),
   day: z.number().int().min(1).max(31),
   mode: z.enum(['manual', 'automatico']),
@@ -263,49 +260,37 @@ const csvList = <T extends z.ZodTypeAny>(item: T) =>
       z.array(item),
     )
     .optional();
-export const LEDGER_KIND_VALUES = [
+export const BOOK_KIND_VALUES = [
   'RECEITA',
   'DESPESA',
   'TRANSFERENCIA',
   'PAGAMENTO_FATURA',
-  'APORTE',
-  'RESGATE',
-  'PROVENTO',
-  'EVENTO',
 ] as const;
-/** LIV-02 · O livro unificado: filtros, agrupamento e cursor. */
+/** O livro de Finanças: filtros, agrupamento e cursor. */
 export const listBookSchema = z.object({
   query: z.object({
     month: finMonth.optional(),
     from: dateOnly.optional(),
     to: dateOnly.optional(),
-    tipo: csvList(z.enum(LEDGER_KIND_VALUES)),
+    tipo: csvList(z.enum(BOOK_KIND_VALUES)),
     situacao: csvList(z.enum(['previsto', 'lancado'])),
     conta: csvList(uuid),
     cartao: csvList(uuid),
-    carteira: csvList(uuid),
-    ativo: csvList(uuid),
     categoria: csvList(uuid),
-    classe: csvList(uuid),
     q: z.string().trim().max(120).optional(),
-    groupBy: z.enum(['dia', 'tipo', 'conta_carteira']).optional(),
+    groupBy: z.enum(['dia', 'tipo', 'conta']).optional(),
     cursor: z.string().max(200).optional(),
     limit: z.coerce.number().int().min(1).max(200).default(50),
   }),
 });
-/** LIV-02 · A resposta do livro: linhas, totais que fecham com a faixa e grupos. */
+/** A resposta do livro: linhas, totais que fecham com a faixa e grupos. */
 const bookTotalsSchema = z.object({
   receitas: z.string(),
   despesas: z.string(),
   /** Das despesas lançadas, as de categoria fixa; `fixas + livres = despesas`. */
   despesas_fixas: z.string(),
   despesas_livres: z.string(),
-  aportes: z.string(),
-  /** Dos aportes, os que vieram de fora do app (não saem de conta). */
-  aportes_de_fora: z.string(),
   saldo_do_mes: z.string(),
-  /** Despesas + aportes de contas lançados: o que sai da conta. */
-  sai_da_conta: z.string(),
   /** Efeito líquido dos previstos no caixa. */
   a_lancar_efeito: z.string(),
   previsto: z.object({
@@ -313,8 +298,6 @@ const bookTotalsSchema = z.object({
     despesas: z.string(),
     despesas_fixas: z.string(),
     despesas_livres: z.string(),
-    aportes: z.string(),
-    aportes_de_fora: z.string(),
   }),
   /** O mês como se fecharia: lançado mais o que falta lançar, já somado no servidor. */
   projetado: z.object({
@@ -322,21 +305,14 @@ const bookTotalsSchema = z.object({
     despesas: z.string(),
     despesas_fixas: z.string(),
     despesas_livres: z.string(),
-    aportes: z.string(),
-    aportes_de_fora: z.string(),
     saldo_do_mes: z.string(),
-  }),
-  /** Aportes ÷ receitas em pontos percentuais ("22.9"); nulo sem receita. */
-  taxa_aporte: z.object({
-    lancada: z.string().nullable(),
-    prevista: z.string().nullable(),
   }),
   a_lancar: z.number().int().nonnegative(),
 });
 
 export const bookRowSchema = z.object({
   id: z.string(),
-  kind: z.enum(LEDGER_KIND_VALUES),
+  kind: z.enum(BOOK_KIND_VALUES),
   date: z.string(),
   situation: z.enum(['previsto', 'lancado']),
   description: z.string(),
@@ -345,18 +321,13 @@ export const bookRowSchema = z.object({
   to_account_id: z.string().nullable(),
   card_id: z.string().nullable(),
   category_id: z.string().nullable(),
-  portfolio_id: z.string().nullable(),
-  asset_id: z.string().nullable(),
-  asset_class: z.string().nullable(),
-  quantity: z.string().nullable(),
-  unit_price: z.string().nullable(),
-  fees: z.string().nullable(),
   entry: z.object({}).passthrough().nullable(),
-  event_id: z.string().nullable(),
-  avg_price_before: z.string().nullable().optional(),
-  avg_price_after: z.string().nullable().optional(),
-  /** Só em grupos por conta ou carteira: o lado do dinheiro naquele grupo. */
+  /** Só em grupos por conta: o lado do dinheiro naquele grupo. */
   side: z.enum(['entrada', 'saida']).nullable().optional(),
+  /** Transferência gerada por um recorrente: o recorrente. */
+  recurring_id: z.string().nullable().optional(),
+  /** Transferência: a anotação. */
+  note: z.string().nullable().optional(),
 });
 
 export const bookResponseSchema = z.object({
@@ -428,7 +399,6 @@ export const finForecastSchema = z.object({
     to: dateOnly.optional(),
   }),
 });
-export const finWealthSchema = z.object({ query: z.object({}).optional() });
 /** A foto inteira de Finanças, como o front a lê para montar as telas. */
 export const finSnapshotSchema = z.object({ query: z.object({}).optional() });
 export const finSearchSchema = z.object({

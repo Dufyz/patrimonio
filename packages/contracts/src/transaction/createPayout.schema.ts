@@ -28,8 +28,6 @@ export const createPayoutSchema = z.object({
       tax_withheld: nonNegativeDecimal.optional(),
       /** Sem isso, o que já venceu entra confirmado e o futuro fica a receber. */
       confirmed: z.boolean().optional(),
-      /** A conta que recebe. Ausente ou nulo é "Fora do app" (LIV-05). */
-      account_id: uuid.nullable().optional(),
     })
     .refine(
       (body) => body.amount_per_share !== undefined || body.gross_amount !== undefined,
@@ -58,10 +56,6 @@ export const payoutPreviewSchema = z.object({
   gross_amount: decimalString,
   tax_withheld: decimalString,
   net_amount: decimalString,
-  account: z
-    .object({ account_id: uuid, before: decimalString, after: decimalString })
-    .nullable()
-    .optional(),
 });
 
 export type PayoutPreviewResource = z.infer<typeof payoutPreviewSchema>;

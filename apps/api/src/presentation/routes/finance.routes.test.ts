@@ -21,6 +21,12 @@ afterAll(async () => {
 });
 
 const get = (path: string) => request(harness.app).get(`/api/finance${path}`);
+
+/** Em contas, faturas e livre vêm da lista de contas (a mesma conta da Visão geral). */
+const wealthOf = async () => {
+  const response = await get('/accounts');
+  return { status: response.status, body: response.body.debt };
+};
 const send = (method: 'post' | 'put' | 'delete', path: string, body?: object) =>
   request(harness.app)[method](`/api/finance${path}`).send(body);
 
@@ -609,19 +615,16 @@ describe('orçamento de consultas', () => {
   });
 });
 
-describe('patrimônio e livre após faturas (LIV-09)', () => {
+describe('Em contas e livre após faturas (LIV-09)', () => {
   it('bate com o Em contas e com as faturas da Visão geral', async () => {
-    const wealth = await get('/wealth');
+    const wealth = await wealthOf();
     const overview = await get('/overview?month=2026-10');
     expect(wealth.status).toBe(200);
     expect(wealth.body.em_contas).toBe(overview.body.em_contas.amount);
-    // A demonstração não tem carteira consolidada: patrimônio nulo, nunca zero.
-    expect(wealth.body.em_carteiras).toBeNull();
-    expect(wealth.body.patrimonio).toBeNull();
   });
 
   it('o livre e o que falta fecham com Em contas e o total devido', async () => {
-    const { body } = await get('/wealth');
+    const { body } = await wealthOf();
     const owed = Number(body.abertas) + Number(body.fechadas_a_pagar);
     expect(Number(body.total_devido)).toBeCloseTo(owed, 2);
     expect(Number(body.livre) - Number(body.falta) + owed).toBeCloseTo(
@@ -825,39 +828,15 @@ describe('livro unificado (LIV-02)', () => {
   });
 });
 
-describe('contas: no patrimônio e previsto de fim de mês (CTA-01, CTA-05)', () => {
+describe('contas: previsto de fim de mês (CTA-01, CTA-05)', () => {
   it('cada conta traz o previsto de fim de mês e o total fecha com a mesma função da Visão geral', async () => {
     const accounts = await get('/accounts');
     const overview = await get('/overview?month=2026-10');
     expect(accounts.status).toBe(200);
     for (const row of accounts.body.accounts) {
       expect(typeof row.projected_month_end).toBe('string');
-      expect(typeof row.account.in_wealth).toBe('boolean');
     }
     expect(accounts.body.as_of).toBe('2026-10-24');
     expect(accounts.body.total_balance).toBe(overview.body.em_contas.amount);
-  });
-
-  it('desligar "no patrimônio" tira a conta de Em contas, sem tirar da lista', async () => {
-    const before = await get('/accounts');
-    const nubank = before.body.accounts.find(
-      (a: { account: { name: string } }) => a.account.name === 'Nubank Conta',
-    );
-    const body = {
-      name: nubank.account.name,
-      type: nubank.account.type,
-      institution: nubank.account.institution,
-      role: nubank.account.role,
-      role_tag: null,
-      opening_amount: nubank.account.opening_amount,
-      opening_date: nubank.account.opening_date,
-      in_wealth: false,
-    };
-    const updated = await send('put', `/accounts/${nubank.account.id}`, body);
-    expect(updated.status, JSON.stringify(updated.body)).toBe(200);
-    const after = await get('/accounts');
-    expect(after.body.accounts).toHaveLength(before.body.accounts.length);
-    const dropped = Number(before.body.total_balance) - Number(after.body.total_balance);
-    expect(dropped).toBeCloseTo(Number(nubank.balance), 2);
   });
 });

@@ -158,7 +158,9 @@ export const invoiceLines = (
 ): readonly InvoiceLine[] => {
   const lines: InvoiceLine[] = [];
   const reversed = new Set(
-    data.card_items.flatMap((item) => (item.reverses_id === null ? [] : [item.reverses_id])),
+    data.card_items.flatMap((item) =>
+      item.reverses_id === null ? [] : [item.reverses_id],
+    ),
   );
   for (const entry of data.entries) {
     if (entry.kind !== 'despesa') continue;

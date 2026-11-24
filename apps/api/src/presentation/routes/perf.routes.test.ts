@@ -11,7 +11,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { createApiHarness, resetSourceTables } from '../../testing/harness.js';
 import type { ApiHarness } from '../../testing/harness.js';
-import { seedUnifiedInvestments } from '../../testing/unified_investments.js';
+import { seedFixtureInvestments } from '../../testing/investments_fixture.js';
 
 /**
  * QUA-05 · Listas longas com cinco anos de histórico.
@@ -53,7 +53,7 @@ beforeAll(async () => {
     }
   }
   total = rows.length;
-  await seedUnifiedInvestments(harness.sql);
+  await seedFixtureInvestments(harness.sql);
   const repo = createFinanceRepository(harness.sql);
   for (let i = 0; i < rows.length; i += 1000) {
     const saved = await repo.persist({
@@ -111,10 +111,10 @@ describe('cinco anos de lançamentos (QUA-05)', () => {
     expect(ms).toBeLessThan(500);
   });
 
-  it('com carteiras e posições: Visão geral, patrimônio, posições e projeção em até 2 s (QUA-06)', async () => {
+  it('com carteiras e posições: Visão geral, contas, posições e projeção em até 2 s (QUA-06)', async () => {
     for (const path of [
       '/overview?on_date=2026-11-10',
-      '/finance/wealth',
+      '/finance/accounts',
       '/positions',
       '/projection',
       '/search?q=bova',

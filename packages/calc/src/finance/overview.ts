@@ -15,7 +15,7 @@ import {
 import type { DateRange } from './dates.js';
 import { money } from './money.js';
 import { byLedgerOrder, indicators, isOverdue, isPosted, ledgerPool } from './ledger.js';
-import { invoiceDebt } from './wealth.js';
+import { invoiceDebt } from './debt.js';
 import type { Indicators } from './ledger.js';
 
 /**

@@ -131,7 +131,7 @@ export const updateCategory = (
   if (invalidNature !== undefined) return failure([invalidNature]);
   if (input.kind !== current.kind && categoryUsage(data, id) > 0) {
     return failure([
-      rule('CATEGORY_IN_USE', 'O tipo de uma categoria com lançamentos não muda.', {
+      rule('CATEGORY_IN_USE', 'O tipo de uma categoria com movimentações não muda.', {
         field: 'kind',
         status: 409,
       }),
@@ -244,8 +244,6 @@ export type AccountInput = {
   readonly role_tag?: string | null | undefined;
   readonly opening_amount: string;
   readonly opening_date: string;
-  /** "No patrimônio"; ausente mantém o valor da conta (nova conta: ligada). */
-  readonly in_wealth?: boolean | undefined;
 };
 
 export const validateAccount = (
@@ -309,7 +307,6 @@ export const createAccount = (
   const account: FinAccount = {
     id: newId(),
     ...accountFields(input),
-    in_wealth: input.in_wealth ?? true,
     archived: false,
     version: 1,
   };
@@ -337,13 +334,7 @@ export const updateAccount = (
   return success({
     ...data,
     accounts: data.accounts.map((account) =>
-      account.id === id
-        ? {
-            ...account,
-            ...accountFields(input),
-            ...(input.in_wealth === undefined ? {} : { in_wealth: input.in_wealth }),
-          }
-        : account,
+      account.id === id ? { ...account, ...accountFields(input) } : account,
     ),
   });
 };
@@ -577,12 +568,9 @@ export type RecurringInput = {
   readonly name: string;
   readonly kind: FinRecurringKind;
   readonly category_id?: string | null | undefined;
-  /** Só no aporte (LIV-11). */
-  readonly portfolio_id?: string | null | undefined;
-  readonly asset_id?: string | null | undefined;
   readonly source: FinSource;
-  readonly second_source?: FinSource | null | undefined;
-  readonly covers_up_to?: string | null | undefined;
+  /** Só transferência: a conta de destino. */
+  readonly to_account_id?: string | null | undefined;
   readonly note?: string | null | undefined;
   readonly day: number;
   readonly mode: FinRecurringMode;
@@ -600,45 +588,8 @@ export const validateRecurring = (
       rule('RECURRING_NAME_REQUIRED', 'Dê um nome ao recorrente.', { field: 'name' }),
     );
   }
-  if (input.kind === 'aporte') {
-    // RN-U8: aporte recorrente tem carteira, origem em conta e só modo manual,
-    // porque a quantidade depende do preço do dia.
-    if (input.portfolio_id == null) {
-      errors.push(
-        rule('RECURRING_APORTE_PORTFOLIO', 'Escolha a carteira do aporte.', {
-          field: 'portfolio_id',
-        }),
-      );
-    }
-    if (input.category_id != null) {
-      errors.push(
-        rule('RECURRING_APORTE_CATEGORY', 'Aporte não tem categoria.', {
-          field: 'category_id',
-        }),
-      );
-    }
-    if (input.source.type !== 'conta') {
-      errors.push(
-        rule('APORTE_ORIGEM_CARTAO', 'O aporte não pode ter origem em cartão.', {
-          field: 'source',
-        }),
-      );
-    }
-    if (input.mode !== 'manual') {
-      errors.push(
-        rule('RECURRING_APORTE_MODE', 'Aporte só existe no modo manual.', {
-          field: 'mode',
-        }),
-      );
-    }
-    if (input.second_source != null) {
-      errors.push(
-        rule('ENTRY_SPLIT_RECEITA', 'O aporte tem uma só origem.', {
-          field: 'second_source',
-        }),
-      );
-    }
-  } else {
+  if (input.kind === 'transferencia') return [...errors, ...transferErrors(data, input)];
+  {
     const category =
       input.category_id == null ? undefined : findCategory(data, input.category_id);
     if (category === undefined) {

@@ -1,7 +1,7 @@
 import { loadFinanceDemo } from '@patrimonio/db';
 
 import { createApiHarness, resetSourceTables } from './harness.js';
-import { seedUnifiedInvestments } from './unified_investments.js';
+import { seedFixtureInvestments } from './investments_fixture.js';
 
 /**
  * QUA-08 · A api com o fixture unificado de 11/11/2026 (Finanças e carteiras da
@@ -15,8 +15,8 @@ const harness = await createApiHarness({
   },
 });
 await resetSourceTables(harness.sql);
-await loadFinanceDemo(harness.sql, 'unified_fixture');
-await seedUnifiedInvestments(harness.sql);
+await loadFinanceDemo(harness.sql, 'finance_nov');
+await seedFixtureInvestments(harness.sql);
 const port = Number(process.env['VISUAL_API_PORT'] ?? 3333);
 harness.app.listen(port, () => {
   console.log(`visual-api:${port}`);

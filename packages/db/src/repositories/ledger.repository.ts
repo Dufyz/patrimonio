@@ -67,13 +67,13 @@ export const createLedgerRepository = (sql: Connection): LedgerRepository => ({
     }
   },
 
-  bookRows: async (range) => {
+  movements: async (range) => {
     try {
       const rows = await sql<Row[]>`
         SELECT t.id, t.kind, t.trade_date, t.portfolio_id, p.name AS portfolio_name,
                t.asset_id, a.ticker AS asset_name, a.category_id AS asset_class,
                t.quantity, t.unit_price, t.fees, t.net_amount, t.payout_kind,
-               t.event_ratio_from, t.event_ratio_to, t.event_id,
+               t.event_ratio_from, t.event_ratio_to,
                -- PM da posição antes e depois do dia. Com mais de um lançamento do
                -- ativo no dia, antes e depois não se separam por linha: fica nulo.
                CASE WHEN COUNT(*) OVER (
@@ -122,7 +122,6 @@ export const createLedgerRepository = (sql: Connection): LedgerRepository => ({
           payout_kind: asStringOrNull(row, 'payout_kind'),
           event_ratio_from: asStringOrNull(row, 'event_ratio_from'),
           event_ratio_to: asStringOrNull(row, 'event_ratio_to'),
-          event_id: asStringOrNull(row, 'event_id'),
           avg_price_before: asNumericOrNull(row, 'avg_price_before'),
           avg_price_after: asNumericOrNull(row, 'avg_price_after'),
         })),

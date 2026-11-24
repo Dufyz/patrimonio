@@ -16,6 +16,7 @@ import {
   createTransactionSchema,
   errorResponseSchema,
   getTransactionSchema,
+  listInvestmentBookSchema,
   listTransactionsSchema,
   previewTransactionSchema,
   transactionPreviewSchema,
@@ -51,6 +52,20 @@ export const TRANSACTION_ROUTE_DOCS: readonly RouteDoc[] = [
           limit: z.number().int(),
           total: z.number().int(),
         }),
+      },
+    },
+  },
+  {
+    method: 'get',
+    path: '/transactions/book',
+    tag: TAG,
+    summary:
+      'Livro de Investimentos: aporte, resgate, provento e evento, com filtros por tipo, carteira, ativo e classe; totais independem da página',
+    request: listInvestmentBookSchema,
+    responses: {
+      200: {
+        description: 'As linhas, os totais e os grupos.',
+        schema: z.object({}).passthrough(),
       },
     },
   },

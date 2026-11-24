@@ -5,8 +5,6 @@ import {
   confirmPayout,
   createPayout,
   createTransaction,
-  createContribution,
-  createRedemption,
   createFixedIncomeAsset,
   deleteAllData,
   exportData,
@@ -45,6 +43,7 @@ import {
   getPortfolio,
   listAssets,
   listManualPrices,
+  listInvestmentBook,
   listTransactions,
   createCategory,
   deleteCategory,
@@ -150,14 +149,6 @@ export const createApiUseCases = (deps: {
   previewCaixinhaRedemption: previewCaixinhaRedemption({ unitOfWork: deps.unitOfWork }),
   redeemCaixinha: redeemCaixinha({ unitOfWork: deps.unitOfWork }),
   createTransaction: createTransaction({ unitOfWork: deps.unitOfWork }),
-  createRedemption: createRedemption({
-    unitOfWork: deps.unitOfWork,
-    clock: deps.clock,
-  }),
-  createContribution: createContribution({
-    unitOfWork: deps.unitOfWork,
-    clock: deps.clock,
-  }),
   confirmPayout: confirmPayout({ unitOfWork: deps.unitOfWork, clock: deps.clock }),
   dismissPayout: dismissPayout({ unitOfWork: deps.unitOfWork }),
   createPayout: createPayout({
@@ -167,7 +158,6 @@ export const createApiUseCases = (deps: {
   }),
   previewPayout: previewPayout({
     unitOfWork: deps.unitOfWork,
-    clock: deps.clock,
     jcpWithholdingPct: String(environment.tax.jcpWithholdingPct),
   }),
   previewTransaction: previewTransaction({ unitOfWork: deps.unitOfWork }),
@@ -189,7 +179,8 @@ export const createApiUseCases = (deps: {
     assets: deps.repositories.assets,
     clock: deps.clock,
   }),
-  updateTransaction: updateTransaction({
+  updateTransaction: updateTransaction({ unitOfWork: deps.unitOfWork }),
+  listInvestmentBook: listInvestmentBook({
     unitOfWork: deps.unitOfWork,
     clock: deps.clock,
   }),

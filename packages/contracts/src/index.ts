@@ -142,14 +142,11 @@ export type {
   TransactionResource,
   TransactionWritable,
 } from './transaction/transaction.schema.js';
-export { createTransactionSchema } from './transaction/createTransaction.schema.js';
 export {
-  contributionBodySchema,
-  createContributionSchema,
-  createRedemptionSchema,
-  redemptionBodySchema,
-} from './ledger/contribution.schema.js';
-export type { ContributionBody, RedemptionBody } from './ledger/contribution.schema.js';
+  INVESTMENT_KIND_VALUES,
+  listInvestmentBookSchema,
+} from './transaction/investmentBook.schema.js';
+export { createTransactionSchema } from './transaction/createTransaction.schema.js';
 export type { CreateTransactionBody } from './transaction/createTransaction.schema.js';
 export { previewTransactionSchema } from './transaction/previewTransaction.schema.js';
 export type { PreviewTransactionBody } from './transaction/previewTransaction.schema.js';

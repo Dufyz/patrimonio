@@ -28,18 +28,10 @@ export type FinEntryStatus = (typeof FIN_ENTRY_STATUSES)[number];
 export const FIN_RECURRING_MODES = ['manual', 'automatico'] as const;
 export type FinRecurringMode = (typeof FIN_RECURRING_MODES)[number];
 
-/**
- * Perna financeira de um lançamento do livro único (LIV-01). `aporte`, `resgate` e
- * `provento` são o dinheiro que entra ou sai da conta quando o lançamento tem
- * perna de posição; ligam-se a ela pelo `event_id`.
- */
 export const FIN_MOVEMENT_KINDS = [
   'transferencia_entrada',
   'transferencia_saida',
   'ajuste',
-  'aporte',
-  'resgate',
-  'provento',
 ] as const;
 export type FinMovementKind = (typeof FIN_MOVEMENT_KINDS)[number];
 
@@ -82,8 +74,6 @@ export type FinAccount = {
   readonly opening_amount: string;
   /** Lançamentos anteriores a esta data não entram no saldo. */
   readonly opening_date: string;
-  /** "No patrimônio": só estas contas somam em Em contas e no patrimônio. */
-  readonly in_wealth: boolean;
   readonly archived: boolean;
   readonly version: number;
 };
@@ -106,15 +96,12 @@ export type FinRecurring = {
   readonly id: string;
   readonly name: string;
   readonly kind: FinRecurringKind;
-  /** Nulo no aporte, que não tem categoria. */
+  /** Nulo só na transferência, que não é receita nem despesa. */
   readonly category_id: string | null;
-  /** Só no aporte: a carteira que recebe e o ativo, quando já definido. */
-  readonly portfolio_id?: string | null | undefined;
-  readonly asset_id?: string | null | undefined;
+  /** Na transferência, a conta de origem; nos demais, a forma de pagamento. */
   readonly source: FinSource;
-  readonly second_source: FinSource | null;
-  /** Divisão: quanto a primeira origem cobre; a segunda paga o resto (RN-20, RN-21). */
-  readonly covers_up_to: string | null;
+  /** Só transferência: a conta de destino. */
+  readonly to_account_id?: string | null | undefined;
   /** Anotações livres do recorrente. */
   readonly note?: string | null | undefined;
   readonly day: number;
@@ -164,8 +151,6 @@ export type FinEntry = {
   readonly note: string | null;
   readonly payments: readonly FinPayment[];
   readonly version: number;
-  /** Despesa ligada a um resgate (RN-U6): o mesmo `event_id` das duas pernas. */
-  readonly event_id?: string | null | undefined;
 };
 
 /** Movimentação fora de Lançamentos: nunca é receita nem despesa (RN-33). `amount` leva o sinal. */

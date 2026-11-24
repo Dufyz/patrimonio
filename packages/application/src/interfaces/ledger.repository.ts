@@ -1,4 +1,4 @@
-import type { LedgerEntry, finance } from '@patrimonio/calc';
+import type { LedgerEntry, investmentBook } from '@patrimonio/calc';
 import type { B3Type, DateOnly } from '@patrimonio/domain';
 import type { Either } from '@patrimonio/shared';
 
@@ -32,13 +32,13 @@ export type LedgerRepository = {
   ) => Promise<Either<AppError, LedgerRow[]>>;
 
   /**
-   * LIV-02 · As movimentações de carteira de um intervalo, já com carteira, ativo
-   * e classe, numa consulta só: é a metade de carteira do livro unificado.
+   * As movimentações de carteira de um intervalo, já com carteira, ativo, classe e
+   * preço médio antes e depois, numa consulta só: é o que o livro de Investimentos lê.
    */
-  readonly bookRows: (range: {
+  readonly movements: (range: {
     readonly from: string;
     readonly to: string;
-  }) => Promise<Either<AppError, finance.BookInvestmentRow[]>>;
+  }) => Promise<Either<AppError, investmentBook.InvestmentMovementRow[]>>;
 
   /** Os lançamentos de um ativo em todas as carteiras, para arquivar e excluir. */
   readonly entriesForAsset: (assetId: string) => Promise<Either<AppError, LedgerRow[]>>;

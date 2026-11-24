@@ -12,59 +12,9 @@ import {
 import { dec, max, money, total, ZERO } from './money.js';
 
 /**
- * LIV-08 e LIV-09 · A cascata do mês, o Patrimônio total e o Livre após faturas.
- * Funções puras sobre valores já somados: quem soma (contas, carteiras, faturas)
- * é o motor de cada lado, e nenhuma tela refaz estas contas (RN-U16).
+ * Dívida de cartão e Livre após faturas: funções puras sobre valores já somados.
+ * Nenhuma tela refaz estas contas.
  */
-
-export type CascadeInput = {
-  readonly receitas: string;
-  readonly despesas: string;
-  readonly aportes: string;
-};
-
-export type Cascade = {
-  readonly receitas: string;
-  readonly despesas: string;
-  readonly aportes: string;
-  /** Receitas − Despesas − Aportes, com sinal (RN-U1). */
-  readonly saldo_do_mes: string;
-};
-
-/**
- * Despesas já vem sem aporte, resgate, provento, transferência e pagamento de
- * fatura: esses tipos não entram na soma de Despesas (ver `LEDGER_EFFECTS`).
- */
-export const monthCascade = (input: CascadeInput): Cascade => ({
-  receitas: money(dec(input.receitas)),
-  despesas: money(dec(input.despesas)),
-  aportes: money(dec(input.aportes)),
-  saldo_do_mes: money(dec(input.receitas).minus(input.despesas).minus(input.aportes)),
-});
-
-export type WealthInput = {
-  /** Soma das carteiras na última consolidação; `null` quando nenhuma foi consolidada. */
-  readonly em_carteiras: string | null;
-  /** Soma das contas ativas com a marca "no patrimônio". */
-  readonly em_contas: string;
-};
-
-export type Wealth = {
-  readonly em_carteiras: string | null;
-  readonly em_contas: string;
-  /** `null` quando as carteiras não foram consolidadas: traço na tela, nunca zero. */
-  readonly patrimonio: string | null;
-};
-
-/** RN-U2 · Patrimônio = Em carteiras + Em contas. Fatura não entra nem desconta. */
-export const wealth = (input: WealthInput): Wealth => ({
-  em_carteiras: input.em_carteiras === null ? null : money(dec(input.em_carteiras)),
-  em_contas: money(dec(input.em_contas)),
-  patrimonio:
-    input.em_carteiras === null
-      ? null
-      : money(dec(input.em_carteiras).plus(input.em_contas)),
-});
 
 export type FreeAfterInvoices = {
   /** Máx(0; Em contas − total devido). */
@@ -74,7 +24,7 @@ export type FreeAfterInvoices = {
   readonly total_devido: string;
 };
 
-/** RN-U3 · Faturas só subtraem de saldo em conta, no máximo até zerar. */
+/** Faturas só subtraem de saldo em conta, no máximo até zerar. */
 export const freeAfterInvoices = (
   emContas: string,
   openInvoices: string,
@@ -97,7 +47,7 @@ export type InvoiceDebt = {
 };
 
 /**
- * RN-U4 · Total devido = aberta + fechada a pagar, dos cartões ativos. A fatura
+ * Total devido = aberta + fechada a pagar, dos cartões ativos. A fatura
  * prevista (ciclo que ainda não abriu) e a paga não entram.
  */
 export const invoiceDebt = (data: FinSnapshot, today: string): InvoiceDebt => {
@@ -120,7 +70,7 @@ export type CardDebt = InvoiceDebt & {
   readonly next_due: string | null;
 };
 
-/** CRT-01 · O mesmo critério de `invoiceDebt`, para um cartão só. */
+/** O mesmo critério de `invoiceDebt`, para um cartão só. */
 export const cardDebt = (data: FinSnapshot, card: FinCard, today: string): CardDebt => {
   const open: Decimal[] = [];
   const closed: Decimal[] = [];
@@ -141,22 +91,15 @@ export const cardDebt = (data: FinSnapshot, card: FinCard, today: string): CardD
   };
 };
 
-export type WealthSummary = Wealth & FreeAfterInvoices & InvoiceDebt;
+export type FinanceSummary = FreeAfterInvoices &
+  InvoiceDebt & { readonly em_contas: string };
 
-/**
- * Os números de patrimônio de uma só vez, para que Visão geral, Contas e
- * Cartões leiam o mesmo resultado (RN-U16). `emCarteiras` vem da última
- * consolidação das carteiras; `null` quando nenhuma foi consolidada.
- */
-export const wealthSummary = (
-  data: FinSnapshot,
-  today: string,
-  emCarteiras: string | null,
-): WealthSummary => {
+/** Os números de contas e faturas de uma vez, para Visão geral, Contas e Cartões lerem o mesmo resultado. */
+export const financeSummary = (data: FinSnapshot, today: string): FinanceSummary => {
   const emContas = money(totalInAccounts(data, today));
   const debt = invoiceDebt(data, today);
   return {
-    ...wealth({ em_carteiras: emCarteiras, em_contas: emContas }),
+    em_contas: emContas,
     ...freeAfterInvoices(emContas, debt.abertas, debt.fechadas_a_pagar),
     ...debt,
   };

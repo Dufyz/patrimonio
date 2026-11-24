@@ -6,7 +6,7 @@ import { monthKey, monthRange } from './dates.js';
 import { dec, money } from './money.js';
 import { indicators, ledgerPool } from './ledger.js';
 import { findAccount, findCard } from './lookup.js';
-import { freeAfterInvoices, invoiceDebt } from './wealth.js';
+import { freeAfterInvoices, invoiceDebt } from './debt.js';
 
 /**
  * "Efeito · antes → depois" dos modais: o que muda nos números se a pessoa

@@ -15,7 +15,11 @@ export type BenchmarkDefinition =
   /** `IPCA + 6%`: o cupom compõe por dia útil sobre o índice, não soma linear. */
   | { readonly kind: 'index_plus_rate'; readonly index: string; readonly rate: string }
   /** `110% do CDI`: o fator diário do índice, escalado pelo percentual. */
-  | { readonly kind: 'percent_of_index'; readonly index: string; readonly percent: string };
+  | {
+      readonly kind: 'percent_of_index';
+      readonly index: string;
+      readonly percent: string;
+    };
 
 const FACTOR_DP = 12;
 const PCT_DP = 2;

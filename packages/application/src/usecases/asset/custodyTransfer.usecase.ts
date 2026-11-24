@@ -91,7 +91,7 @@ export const transferCustody = (deps: CustodyTransferDeps) =>
         if (current.value === null) {
           return failure(
             new BadRequestError(
-              `${asset.value.ticker} não tem lançamento em ${portfolio.value.name}: não há o que transferir`,
+              `${asset.value.ticker} não tem movimentação em ${portfolio.value.name}: não há o que transferir`,
             ),
           );
         }
@@ -122,7 +122,7 @@ export const transferCustody = (deps: CustodyTransferDeps) =>
         if (input.transfer_date < current.value.as_of) {
           return failure(
             new BadRequestError(
-              `A data não pode ser anterior a ${brazilianDate(current.value.as_of)}, o último lançamento ou transferência deste ativo`,
+              `A data não pode ser anterior a ${brazilianDate(current.value.as_of)}, a última movimentação ou transferência deste ativo`,
             ),
           );
         }

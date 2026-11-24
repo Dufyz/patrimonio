@@ -91,7 +91,7 @@ describe('repositório de Finanças', () => {
     });
   });
 
-  it('perna financeira de aporte, resgate e provento guarda o event_id (LIV-01)', async () => {
+  it('o fixture de novembro carrega, lê de volta e sai por inteiro', async () => {
     await withScratchDatabase(async (connection) => {
       await migrateDatabase(connection, { log: () => undefined });
       const sql = createConnection({
@@ -100,75 +100,21 @@ describe('repositório de Finanças', () => {
         applicationName: 'patrimonio-test',
       });
       try {
-        await loadFinanceDemo(sql);
-        const repository = createFinanceRepository(sql);
-        const before = (await repository.load()).value as ReturnType<typeof withUuids>;
-        const account = before.accounts[0];
-        if (account === undefined) throw new Error('sem conta');
-        const eventId = '00000000-0000-4000-8000-000000000a01';
-        const legs = [
-          { kind: 'aporte', amount: '-500.00' },
-          { kind: 'resgate', amount: '300.00' },
-          { kind: 'provento', amount: '12.34' },
-        ].map((leg, index) => ({
-          id: `00000000-0000-4000-8000-0000000000b${index}`,
-          date: '2026-11-10',
-          account_id: account.id,
-          kind: leg.kind,
-          amount: leg.amount,
-          description: leg.kind,
-          note: null,
-          transfer_id: null,
-          event_id: eventId,
-        }));
-        const change = (rows: readonly unknown[]) => ({
-          upserts: rows,
-          deletes: [] as string[],
-        });
-        const empty = change([]);
-        const written = await repository.persist({
-          categories: empty,
-          accounts: empty,
-          cards: empty,
-          recurrings: empty,
-          skips: empty,
-          entries: empty,
-          movements: change(legs),
-          card_items: empty,
-          invoice_payments: empty,
-        } as unknown as Parameters<typeof repository.persist>[0]);
-        if (written.isFailure()) throw new Error(JSON.stringify(written.value));
-
-        const after = (await repository.load()).value as typeof before;
-        const read = after.movements.filter((m) => m.event_id === eventId);
-        expect(read.map((m) => m.kind).sort()).toEqual(['aporte', 'provento', 'resgate']);
-      } finally {
-        await closeDatabase(sql);
-      }
-    });
-  });
-
-  it('o fixture unificado carrega, lê de volta e sai por inteiro (LIV-16)', async () => {
-    await withScratchDatabase(async (connection) => {
-      await migrateDatabase(connection, { log: () => undefined });
-      const sql = createConnection({
-        connection,
-        poolSize: 2,
-        applicationName: 'patrimonio-test',
-      });
-      try {
-        await loadFinanceDemo(sql, 'unified_fixture');
-        const seed = readFinanceDemo('unified_fixture').snapshot;
+        await loadFinanceDemo(sql, 'finance_nov');
+        const seed = readFinanceDemo('finance_nov').snapshot;
         const loaded = (await createFinanceRepository(sql).load()).value as ReturnType<
           typeof withUuids
         >;
         expect(loaded.accounts).toHaveLength(3);
         expect(loaded.cards).toHaveLength(3);
         expect(loaded.entries).toHaveLength(seed.entries.length);
-        expect(loaded.movements.map((m) => m.kind)).toEqual(['aporte']);
-        expect(loaded.movements[0]?.event_id).not.toBeNull();
-        // Nenhuma categoria "Investimento": o aporte não é despesa de consumo.
-        expect(loaded.categories.some((c) => c.name === 'Investimento')).toBe(false);
+        expect(loaded.movements).toHaveLength(0);
+        // "Investimentos" é uma categoria de despesa como as outras.
+        expect(
+          loaded.categories.some(
+            (c) => c.name === 'Investimentos' && c.kind === 'despesa',
+          ),
+        ).toBe(true);
 
         await removeFinanceDemo(sql);
         const [left] = await sql<

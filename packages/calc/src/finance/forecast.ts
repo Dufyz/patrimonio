@@ -4,34 +4,23 @@ import { isUndatedDate } from '@patrimonio/domain';
 import { accountBalance, dailyTotalInAccounts, totalInAccounts } from './accounts.js';
 import type { DailyBalance } from './accounts.js';
 import { activeCards, cardInvoiceKeys, invoiceDue, invoiceRemaining } from './cards.js';
-import { addDays, compareDates } from './dates.js';
+import { addDays, compareDates, endOfMonth, shiftMonthKey } from './dates.js';
 import type { DateRange } from './dates.js';
 import { ledgerPool } from './ledger.js';
+import { isProjectedId, withProjectedRecurrings } from './recurring.js';
 import { dec, money, total } from './money.js';
 
 /**
- * LIV-10 · Saldo previsto (RN-U9). Uma função para Visão geral (Tudo e Fluxo),
- * Contas e qualquer outra leitura (RN-U16):
+ * Saldo previsto. Uma função para a Visão geral, Contas e qualquer outra leitura:
  *
  *   Em contas hoje + receitas previstas − despesas previstas
- *     − aportes previstos − faturas que vencem até a data.
+ *     − faturas que vencem até a data.
  *
  * Previstos vencidos continuam somando até serem lançados ou excluídos (RN-13).
  * A compra prevista no cartão sai da conta no vencimento da fatura, não na data
  * da compra: ela já está dentro do total da fatura, e por isso só os previstos
  * pagos direto da conta entram como despesa prevista.
  */
-
-export type PlannedAporte = {
-  readonly date: string;
-  readonly amount: string;
-  /** Nulo é "Fora do app": não sai de conta nenhuma, então não reduz o saldo. */
-  readonly account_id: string | null;
-  /** Como o aporte se chama na tela ("Aporte recorrente · Emergência"). */
-  readonly label?: string | undefined;
-  readonly id?: string | undefined;
-  readonly portfolio_id?: string | undefined;
-};
 
 const fromAccounts = (
   entry: {
@@ -88,16 +77,6 @@ export const projectedParts = (
   const despesas = total(
     planned.filter((e) => e.kind === 'despesa').map((e) => fromAccounts(e, accountId)),
   );
-  const aportesPrevistos = total(
-    aportes
-      .filter(
-        (a) =>
-          a.account_id !== null &&
-          (accountId === undefined || a.account_id === accountId) &&
-          compareDates(a.date, upTo) <= 0,
-      )
-      .map((a) => dec(a.amount)),
-  );
   const faturas = total(
     activeCards(data)
       .filter((card) => accountId === undefined || card.pay_account_id === accountId)
@@ -108,19 +87,37 @@ export const projectedParts = (
       ),
   );
 
+  const scheduled = scheduledMovements(data, today, upTo, accountId);
+  // Numa conta, cada perna conta pelo lado dela; no total, as pernas se anulam.
+  const legs = scheduled.movements.map((m) => dec(m.amount));
+  const moved = total(legs);
+  const movedIn =
+    accountId === undefined
+      ? moved.gt(0)
+        ? moved
+        : dec('0')
+      : total(legs.filter((v) => v.gt(0)));
+  const movedOut =
+    accountId === undefined
+      ? moved.lt(0)
+        ? moved.neg()
+        : dec('0')
+      : total(legs.filter((v) => v.lt(0))).neg();
+  const paidAhead = total(scheduled.payments.map((p) => dec(p.amount)));
+
   const base =
     accountId === undefined
-      ? totalInAccounts(data, today)
-      : dec(accountBalance(data, accountId, today));
+      ? totalInAccounts(stored, today)
+      : dec(accountBalance(stored, accountId, today));
+  const entradas = receitas.plus(movedIn);
+  const saidas = despesas.plus(movedOut);
+  const allFaturas = faturas.plus(paidAhead);
   return {
     em_contas: money(base),
-    entradas: money(receitas),
-    saidas: money(despesas),
-    aportes: money(aportesPrevistos),
-    faturas: money(faturas),
-    saldo: money(
-      base.plus(receitas).minus(despesas).minus(aportesPrevistos).minus(faturas),
-    ),
+    entradas: money(entradas),
+    saidas: money(saidas),
+    faturas: money(allFaturas),
+    saldo: money(base.plus(entradas).minus(saidas).minus(allFaturas)),
   };
 };
 
@@ -128,9 +125,8 @@ export const projectedBalance = (
   data: FinSnapshot,
   upTo: string,
   today: string,
-  aportes: readonly PlannedAporte[] = [],
   accountId?: string,
-): string => projectedParts(data, upTo, today, aportes, accountId).saldo;
+): string => projectedParts(data, upTo, today, accountId).saldo;
 
 export type ForecastPoint = {
   readonly date: string;
@@ -151,7 +147,6 @@ export const forecastSeries = (
   data: FinSnapshot,
   range: DateRange,
   today: string,
-  aportes: readonly PlannedAporte[] = [],
 ): Forecast => {
   const realized: readonly DailyBalance[] =
     compareDates(range.from, today) <= 0 ? dailyTotalInAccounts(data, range, today) : [];
@@ -162,7 +157,7 @@ export const forecastSeries = (
   for (; compareDates(date, range.to) <= 0; date = addDays(date, 1)) {
     points.push({
       date,
-      balance: projectedBalance(data, date, today, aportes),
+      balance: projectedBalance(data, date, today),
       forecast: true,
     });
   }
@@ -190,15 +185,20 @@ export type NextPlanned = {
 
 /**
  * CTA-01 · O próximo previsto de uma conta: a linha mais próxima entre os
- * lançamentos previstos que passam por ela, os aportes previstos que saem dela e
+ * lançamentos previstos que passam por ela e
  * as faturas dos cartões que ela paga. Vencidos contam até serem lançados (RN-13).
  */
 export const nextPlanned = (
-  data: FinSnapshot,
+  stored: FinSnapshot,
   accountId: string,
   today: string,
-  aportes: readonly PlannedAporte[] = [],
 ): NextPlanned | null => {
+  // Até o fim do mês seguinte: todo recorrente ativo cai nesse intervalo.
+  const data = withProjectedRecurrings(
+    stored,
+    today,
+    endOfMonth(`${shiftMonthKey(today.slice(0, 7), 1)}-01`),
+  );
   const found: NextPlanned[] = [];
   for (const entry of ledgerPool(data)) {
     if (entry.status !== 'prevista' || isUndatedDate(entry.date)) continue;
@@ -208,14 +208,6 @@ export const nextPlanned = (
       date: entry.date,
       label: entry.description,
       amount: money(entry.kind === 'receita' ? part : part.neg()),
-    });
-  }
-  for (const aporte of aportes) {
-    if (aporte.account_id !== accountId) continue;
-    found.push({
-      date: aporte.date,
-      label: aporte.label ?? 'aporte',
-      amount: money(dec(aporte.amount).neg()),
     });
   }
   for (const card of activeCards(data)) {
@@ -274,26 +266,12 @@ export const plannedStatement = (
       origin: entry.kind === 'receita' ? 'receita' : 'despesa',
       description: entry.description,
       amount: money(entry.kind === 'receita' ? part : part.neg()),
-      entry_id: entry.id,
+      // O previsto projetado ainda não existe: não há lançamento para abrir.
+      entry_id: isProjectedId(entry.id) ? null : entry.id,
+      recurring_id: entry.recurring_id,
       category_id: entry.category_id,
-      portfolio_id: null,
       card_id: null,
       rank: entry.kind === 'receita' ? 0 : 1,
-    });
-  }
-  for (const aporte of aportes) {
-    if (aporte.account_id !== accountId || !inside(aporte.date)) continue;
-    raw.push({
-      id: aporte.id ?? `aporte:${aporte.date}`,
-      date: aporte.date,
-      origin: 'aporte',
-      description: aporte.label ?? 'Aporte',
-      amount: money(dec(aporte.amount).neg()),
-      entry_id: null,
-      category_id: null,
-      portfolio_id: aporte.portfolio_id ?? null,
-      card_id: null,
-      rank: 2,
     });
   }
   for (const card of activeCards(data)) {

@@ -1,56 +1,34 @@
-import { LEDGER_EFFECTS } from '@patrimonio/domain';
 import type { Decimal } from 'decimal.js';
-import type { FinEntry, FinSnapshot, LedgerKind } from '@patrimonio/domain';
+import type { FinEntry, FinSnapshot } from '@patrimonio/domain';
 
-import { compareDates, isDateInRange, monthKey, shiftMonthKey } from './dates.js';
+import { compareDates, isDateInRange } from './dates.js';
 import type { DateRange } from './dates.js';
 import { ledgerPool } from './ledger.js';
 import { findAccount, findCard, findCategory, sourceName } from './lookup.js';
 import { dec, money, total } from './money.js';
-import { plannedAportes } from './recurring.js';
 import { looseAmount, matchesText } from './text.js';
 
 /**
- * LIV-02 · A leitura unificada do livro.
- *
- * Não há tabela única de lançamentos: o livro é a união de Finanças (receitas,
- * despesas, transferências, pagamentos de fatura) com as movimentações de
- * carteira (aporte, resgate, provento, evento). Tudo aqui é função pura sobre
- * a foto de Finanças e as linhas de carteira que o repositório entrega, para
- * a tela e a exportação lerem o mesmo número (RN-U16).
+ * O livro de Finanças: receitas, despesas, transferências e pagamentos de fatura.
+ * Investimentos têm o livro próprio (transações da carteira) e nunca entram aqui.
+ * Tudo é função pura sobre a foto de Finanças, para a tela e a exportação lerem o
+ * mesmo número.
  */
 
-/** Uma movimentação de carteira como o repositório a entrega ao livro. */
-export type BookInvestmentRow = {
-  readonly id: string;
-  readonly kind: 'buy' | 'sell' | 'payout' | 'corporate_event';
-  readonly date: string;
-  readonly portfolio_id: string;
-  readonly portfolio_name: string;
-  readonly asset_id: string;
-  readonly asset_name: string;
-  /** Classe do ativo (ex.: `acoes`), para o filtro por classe. */
-  readonly asset_class: string | null;
-  readonly quantity: string;
-  readonly unit_price: string;
-  readonly fees: string;
-  /** Aporte e resgate: quantidade × preço ± taxas; provento: valor líquido. */
-  readonly net_amount: string;
-  readonly payout_kind: string | null;
-  readonly event_ratio_from: string | null;
-  readonly event_ratio_to: string | null;
-  /** Liga a perna de posição à perna financeira. */
-  readonly event_id: string | null;
-  /** Preço médio da posição antes e depois do aporte; nulo se o dia tem mais de um lançamento do ativo. */
-  readonly avg_price_before?: string | null | undefined;
-  readonly avg_price_after?: string | null | undefined;
-};
+export const BOOK_KINDS = [
+  'RECEITA',
+  'DESPESA',
+  'TRANSFERENCIA',
+  'PAGAMENTO_FATURA',
+] as const;
+
+export type BookKind = (typeof BOOK_KINDS)[number];
 
 export type BookSituation = 'previsto' | 'lancado';
 
 export type BookRow = {
   readonly id: string;
-  readonly kind: LedgerKind;
+  readonly kind: BookKind;
   readonly date: string;
   readonly situation: BookSituation;
   readonly description: string;
@@ -61,24 +39,17 @@ export type BookRow = {
   readonly to_account_id: string | null;
   readonly card_id: string | null;
   readonly category_id: string | null;
-  readonly portfolio_id: string | null;
-  readonly asset_id: string | null;
-  readonly asset_class: string | null;
-  readonly quantity: string | null;
-  readonly unit_price: string | null;
-  readonly fees: string | null;
   /** Despesa e receita guardam o lançamento de Finanças (pagamentos, parcelas). */
   readonly entry: FinEntry | null;
-  readonly event_id: string | null;
-  /** LAN-03: "PM R$ 31,20 → R$ 31,45" no aporte. */
-  readonly avg_price_before?: string | null | undefined;
-  readonly avg_price_after?: string | null | undefined;
   /**
    * Só nas linhas de um grupo por conta ou carteira: de que lado o dinheiro passa
-   * por aquele grupo. O aporte sai da conta e entra na carteira; o mesmo lançamento
-   * aparece nos dois grupos, cada um com o seu lado.
+   * por aquele grupo. A transferência aparece nas duas contas, cada uma com o seu lado.
    */
   readonly side?: 'entrada' | 'saida' | null | undefined;
+  /** Transferência gerada por um recorrente: o recorrente (para pular o mês). */
+  readonly recurring_id?: string | null | undefined;
+  /** Transferência: a anotação (para editar). */
+  readonly note?: string | null | undefined;
 };
 
 const BLANK: Omit<BookRow, 'id' | 'kind' | 'date' | 'situation' | 'description'> = {
@@ -87,85 +58,17 @@ const BLANK: Omit<BookRow, 'id' | 'kind' | 'date' | 'situation' | 'description'>
   to_account_id: null,
   card_id: null,
   category_id: null,
-  portfolio_id: null,
-  asset_id: null,
-  asset_class: null,
-  quantity: null,
-  unit_price: null,
-  fees: null,
   entry: null,
-  event_id: null,
 };
 
-const INVESTMENT_KIND: Readonly<Record<BookInvestmentRow['kind'], LedgerKind>> = {
-  buy: 'APORTE',
-  sell: 'RESGATE',
-  payout: 'PROVENTO',
-  corporate_event: 'EVENTO',
-};
-
-/** As pernas financeiras de carteira ficam fora: o livro mostra a linha da posição. */
-const LEG_KINDS = new Set(['aporte', 'resgate', 'provento']);
-
-const investmentDescription = (row: BookInvestmentRow): string => {
-  switch (row.kind) {
-    case 'buy':
-      return `Aporte em ${row.asset_name}`;
-    case 'sell':
-      return `Resgate de ${row.asset_name}`;
-    case 'payout':
-      return `${
-        row.payout_kind === 'jcp'
-          ? 'JCP'
-          : row.payout_kind === 'interest'
-            ? 'Juros'
-            : row.payout_kind === 'income'
-              ? 'Rendimento'
-              : 'Dividendo'
-      } de ${row.asset_name}`;
-    case 'corporate_event':
-      return row.event_ratio_from === row.event_ratio_to
-        ? `Custódia de ${row.asset_name}`
-        : dec(row.event_ratio_to ?? '1').gt(row.event_ratio_from ?? '1')
-          ? `Desdobramento de ${row.asset_name}`
-          : `Grupamento de ${row.asset_name}`;
-  }
-};
-
-/** O livro inteiro, sem filtro: Finanças mais carteira. */
-export const bookRows = (
-  data: FinSnapshot,
-  investments: readonly BookInvestmentRow[],
-  range?: DateRange,
-): readonly BookRow[] => {
+/**
+ * O livro inteiro, sem filtro. Transferência e pagamento de fatura não têm
+ * situação gravada: com data futura são previstos e viram lançados no dia.
+ */
+export const bookRows = (data: FinSnapshot, today: string): readonly BookRow[] => {
   const rows: BookRow[] = [];
-
-  // LIV-11 · O aporte previsto de cada recorrente de aporte ativo, um por mês do
-  // intervalo que ainda não foi lançado nem pulado. A linha leva o recorrente no
-  // `id` para o "Lançar" abrir o modal de aporte já preenchido.
-  if (range !== undefined) {
-    const last = monthKey(range.to);
-    for (
-      let month = monthKey(range.from);
-      month <= last;
-      month = shiftMonthKey(month, 1)
-    ) {
-      for (const item of plannedAportes(data, month)) {
-        rows.push({
-          ...BLANK,
-          id: `previsto-aporte:${item.recurring_id}:${month}`,
-          kind: 'APORTE',
-          date: item.date,
-          situation: 'previsto',
-          description: item.name,
-          amount: item.amount,
-          account_id: item.account_id,
-          portfolio_id: item.portfolio_id,
-          asset_id: item.asset_id,
-        });
-      }
-    }
-  }
+  const byDate = (date: string): BookSituation =>
+    compareDates(date, today) > 0 ? 'previsto' : 'lancado';
 
   for (const entry of ledgerPool(data)) {
     const main = entry.payments[0];
@@ -210,7 +113,7 @@ export const bookRows = (
       id: payment.id,
       kind: 'PAGAMENTO_FATURA',
       date: payment.date,
-      situation: 'lancado',
+      situation: byDate(payment.date),
       description:
         `Pagamento da fatura ${findCard(data, payment.card_id)?.name ?? ''}`.trim(),
       amount: payment.amount,
@@ -219,49 +122,16 @@ export const bookRows = (
     });
   }
 
-  const legAccount = new Map<string, string>();
-  for (const movement of data.movements) {
-    if (LEG_KINDS.has(movement.kind) && movement.event_id) {
-      legAccount.set(movement.event_id, movement.account_id);
-    }
-  }
-
-  for (const row of investments) {
-    const kind = INVESTMENT_KIND[row.kind];
-    rows.push({
-      ...BLANK,
-      id: row.id,
-      kind,
-      date: row.date,
-      situation: 'lancado',
-      description: investmentDescription(row),
-      amount: kind === 'EVENTO' ? null : money(dec(row.net_amount).abs()),
-      account_id: row.event_id === null ? null : (legAccount.get(row.event_id) ?? null),
-      portfolio_id: row.portfolio_id,
-      asset_id: row.asset_id,
-      asset_class: row.asset_class,
-      quantity: row.quantity,
-      unit_price: row.unit_price,
-      fees: row.fees,
-      event_id: row.event_id,
-      avg_price_before: kind === 'APORTE' ? (row.avg_price_before ?? null) : null,
-      avg_price_after: kind === 'APORTE' ? (row.avg_price_after ?? null) : null,
-    });
-  }
-
   return rows;
 };
 
 export type BookFilters = {
   readonly range: DateRange;
-  readonly kinds?: readonly LedgerKind[] | undefined;
+  readonly kinds?: readonly BookKind[] | undefined;
   readonly situations?: readonly BookSituation[] | undefined;
   readonly accounts?: readonly string[] | undefined;
   readonly cards?: readonly string[] | undefined;
-  readonly portfolios?: readonly string[] | undefined;
-  readonly assets?: readonly string[] | undefined;
   readonly categories?: readonly string[] | undefined;
-  readonly classes?: readonly string[] | undefined;
   readonly q?: string | undefined;
 };
 
@@ -284,13 +154,10 @@ export const filterBook = (
 ): readonly BookRow[] => {
   const q = filters.q?.trim() ?? '';
   const amount = q === '' ? null : looseAmount(q);
-  // Evento só aparece quando o filtro de tipo o pede (LIV-06).
-  const wantsEvents = filters.kinds?.includes('EVENTO') === true;
 
   return rows
     .filter((row) => {
       if (!isDateInRange(row.date, filters.range)) return false;
-      if (row.kind === 'EVENTO' && !wantsEvents) return false;
       if (has(filters.kinds) && !filters.kinds.includes(row.kind)) return false;
       if (has(filters.situations) && !filters.situations.includes(row.situation))
         return false;
@@ -312,19 +179,8 @@ export const filterBook = (
         if (!(row.card_id !== null && filters.cards.includes(row.card_id)) && !viaPayment)
           return false;
       }
-      if (has(filters.portfolios)) {
-        if (row.portfolio_id === null || !filters.portfolios.includes(row.portfolio_id))
-          return false;
-      }
-      if (has(filters.assets)) {
-        if (row.asset_id === null || !filters.assets.includes(row.asset_id)) return false;
-      }
       if (has(filters.categories)) {
         if (row.category_id === null || !filters.categories.includes(row.category_id))
-          return false;
-      }
-      if (has(filters.classes)) {
-        if (row.asset_class === null || !filters.classes.includes(row.asset_class))
           return false;
       }
       if (q !== '') {
@@ -358,13 +214,8 @@ export type BookTotals = {
   readonly despesas_fixas: string;
   /** O resto: natureza livre ou categoria sem natureza. `fixas + livres = despesas`. */
   readonly despesas_livres: string;
-  readonly aportes: string;
-  /** Dos aportes, os que vieram de fora do app: entram na carteira sem sair de conta. */
-  readonly aportes_de_fora: string;
-  /** Receitas − Despesas − Aportes de contas, só do lançado (RN-U1). */
+  /** Receitas − Despesas, só do lançado. */
   readonly saldo_do_mes: string;
-  /** O que sai da conta no lançado: despesas + aportes. */
-  readonly sai_da_conta: string;
   /** Efeito líquido dos previstos no caixa: entradas menos saídas, com o pagamento de fatura. */
   readonly a_lancar_efeito: string;
   /** Previsto ainda por lançar, por tipo que entra na cascata. */
@@ -373,8 +224,6 @@ export type BookTotals = {
     readonly despesas: string;
     readonly despesas_fixas: string;
     readonly despesas_livres: string;
-    readonly aportes: string;
-    readonly aportes_de_fora: string;
   };
   /**
    * O mês inteiro como se fecharia: lançado mais o que ainda falta lançar. É a
@@ -386,17 +235,7 @@ export type BookTotals = {
     readonly despesas: string;
     readonly despesas_fixas: string;
     readonly despesas_livres: string;
-    readonly aportes: string;
-    readonly aportes_de_fora: string;
     readonly saldo_do_mes: string;
-  };
-  /**
-   * Aportes ÷ receitas, em pontos percentuais com uma casa ("22.9"). Nulo
-   * quando não há receita: dividir por zero não é resposta.
-   */
-  readonly taxa_aporte: {
-    readonly lancada: string | null;
-    readonly prevista: string | null;
   };
   /** Quantas linhas previstas faltam lançar. */
   readonly a_lancar: number;
@@ -415,36 +254,26 @@ export const rowNatureOf =
       ? 'fixa'
       : 'livre';
 
-const rate = (part: Decimal, whole: Decimal): string | null =>
-  whole.lte(0) ? null : part.times(100).div(whole).toDecimalPlaces(1).toFixed(1);
-
-/** Sinal do tipo no caixa: entradas somam, saídas subtraem; transferência e evento não mudam o total. */
-const EFFECT_SIGN: Readonly<Record<LedgerKind, 1 | -1 | 0>> = {
+/** Sinal do tipo no caixa: entradas somam, saídas subtraem; a transferência não muda o total. */
+const EFFECT_SIGN: Readonly<Record<BookKind, 1 | -1 | 0>> = {
   RECEITA: 1,
   DESPESA: -1,
-  APORTE: -1,
   PAGAMENTO_FATURA: -1,
-  RESGATE: 1,
-  PROVENTO: 1,
   TRANSFERENCIA: 0,
-  EVENTO: 0,
 };
 
-/** Efeito líquido das linhas, com o sinal do tipo (aporte de fora do app não sai de conta). */
+/** Efeito líquido das linhas, com o sinal do tipo. */
 export const netEffect = (rows: readonly BookRow[]): Decimal =>
   rows.reduce((sum, row) => {
     if (row.amount === null) return sum;
-    if (row.kind === 'APORTE' && row.account_id === null) return sum;
     const sign = EFFECT_SIGN[row.kind];
     return sign === 0 ? sum : sign === 1 ? sum.plus(row.amount) : sum.minus(row.amount);
   }, dec('0'));
 
 /**
  * Os totais do período, sobre as linhas já filtradas — por isso respeitam os
- * filtros ativos e não dependem da página. Só entra na soma o tipo que a matriz
- * `LEDGER_EFFECTS` manda entrar. Aportes são as compras de ativos nas carteiras,
- * de uma conta ou de fora do app; o saldo do mês e o que sai da conta só
- * descontam os que saíram de uma conta: o de fora muda só a posição (RN-U7).
+ * filtros ativos e não dependem da página. Transferência e pagamento de fatura
+ * não são receita nem despesa. O Saldo do mês é Receitas − Despesas do lançado.
  */
 export const bookTotals = (
   rows: readonly BookRow[],
@@ -454,10 +283,8 @@ export const bookTotals = (
     rows.filter((r) => r.situation === situation);
   const posted = counted('lancado');
   const planned = counted('previsto');
-  const flag = (kind: LedgerKind, key: 'receitas' | 'despesas' | 'aportes'): boolean =>
-    LEDGER_EFFECTS[kind][key];
-  const pick = (list: readonly BookRow[], key: 'receitas' | 'despesas' | 'aportes') =>
-    list.filter((r) => flag(r.kind, key));
+  const pick = (list: readonly BookRow[], key: 'receitas' | 'despesas') =>
+    list.filter((r) => r.kind === (key === 'receitas' ? 'RECEITA' : 'DESPESA'));
   const sum = (list: readonly BookRow[]): Decimal =>
     total(list.map((r) => dec(r.amount ?? '0')));
   const split = (list: readonly BookRow[]) => {
@@ -471,67 +298,41 @@ export const bookTotals = (
 
   const receitas = sum(pick(posted, 'receitas'));
   const despesas = split(posted);
-  // Aporte é a compra de ativo na carteira, venha de uma conta ou de fora do
-  // app. O saldo do mês só desconta o que saiu de uma conta (RN-U7).
-  const outside = (list: readonly BookRow[]): Decimal =>
-    sum(pick(list, 'aportes').filter((r) => r.account_id === null));
-  const aportes = sum(pick(posted, 'aportes'));
-  const aportesFora = outside(posted);
   const previstoReceitas = sum(pick(planned, 'receitas'));
   const previstoDespesas = split(planned);
-  const previstoAportes = sum(pick(planned, 'aportes'));
-  const previstoFora = outside(planned);
-
   const projetadoReceitas = receitas.plus(previstoReceitas);
   const projetadoDespesas = despesas.all.plus(previstoDespesas.all);
-  const projetadoAportes = aportes.plus(previstoAportes);
-  const projetadoFora = aportesFora.plus(previstoFora);
 
   return {
     receitas: money(receitas),
     despesas: money(despesas.all),
     despesas_fixas: money(despesas.fixas),
     despesas_livres: money(despesas.livres),
-    aportes: money(aportes),
-    aportes_de_fora: money(aportesFora),
-    saldo_do_mes: money(receitas.minus(despesas.all).minus(aportes.minus(aportesFora))),
-    sai_da_conta: money(despesas.all.plus(aportes.minus(aportesFora))),
+    saldo_do_mes: money(receitas.minus(despesas.all)),
     a_lancar_efeito: money(netEffect(rows.filter((r) => r.situation === 'previsto'))),
     previsto: {
       receitas: money(previstoReceitas),
       despesas: money(previstoDespesas.all),
       despesas_fixas: money(previstoDespesas.fixas),
       despesas_livres: money(previstoDespesas.livres),
-      aportes: money(previstoAportes),
-      aportes_de_fora: money(previstoFora),
     },
     projetado: {
       receitas: money(projetadoReceitas),
       despesas: money(projetadoDespesas),
       despesas_fixas: money(despesas.fixas.plus(previstoDespesas.fixas)),
       despesas_livres: money(despesas.livres.plus(previstoDespesas.livres)),
-      aportes: money(projetadoAportes),
-      aportes_de_fora: money(projetadoFora),
-      saldo_do_mes: money(
-        projetadoReceitas
-          .minus(projetadoDespesas)
-          .minus(projetadoAportes.minus(projetadoFora)),
-      ),
-    },
-    taxa_aporte: {
-      lancada: rate(aportes, receitas),
-      prevista: rate(projetadoAportes, projetadoReceitas),
+      saldo_do_mes: money(projetadoReceitas.minus(projetadoDespesas)),
     },
     a_lancar: rows.filter((r) => r.situation === 'previsto').length,
   };
 };
 
-export type BookGroupBy = 'dia' | 'tipo' | 'conta_carteira';
+export type BookGroupBy = 'dia' | 'tipo' | 'conta';
 
 export type BookGroup = {
   readonly key: string;
   readonly label: string;
-  /** Rótulo pequeno depois do nome: "conta", "cartão", "carteira", "benefício". Só por conta ou carteira. */
+  /** Rótulo pequeno depois do nome: "conta", "cartão", "benefício". Só por conta. */
   readonly tag: string | null;
   readonly totals: BookTotals;
   readonly count: number;
@@ -540,7 +341,7 @@ export type BookGroup = {
   readonly sums: { readonly lancado: string; readonly previsto: string };
   /** Efeito líquido, com o sinal do tipo, das linhas lançadas e das previstas. */
   readonly efeito: { readonly lancado: string; readonly previsto: string };
-  /** Por conta ou carteira: o que entrou e o que saiu pelo grupo, só do lançado. */
+  /** Por conta: o que entrou e o que saiu pelo grupo, só do lançado. */
   readonly flow: { readonly entradas: string; readonly saidas: string } | null;
 };
 
@@ -554,16 +355,12 @@ type Membership = {
 };
 
 /**
- * Os grupos de conta ou carteira em que uma linha aparece. O aporte aparece nas
- * duas pontas (sai da conta, entra na carteira), a transferência nas duas contas
+ * Os grupos de conta em que uma linha aparece: a transferência aparece nas
+ * duas contas
  * e o pagamento de fatura na conta e no cartão; a despesa em duas origens aparece
  * em cada uma com a sua parte.
  */
-const membershipsOf = (
-  data: FinSnapshot,
-  portfolioNames: ReadonlyMap<string, string>,
-  row: BookRow,
-): readonly Membership[] => {
+const membershipsOf = (data: FinSnapshot, row: BookRow): readonly Membership[] => {
   const out: Membership[] = [];
   const account = (
     id: string | null,
@@ -594,18 +391,6 @@ const membershipsOf = (
       amount,
     });
   };
-  const portfolio = (side: Membership['side']) => {
-    if (row.portfolio_id === null) return;
-    const names = [...portfolioNames.keys()];
-    out.push({
-      key: `carteira:${row.portfolio_id}`,
-      label: portfolioNames.get(row.portfolio_id) ?? row.portfolio_id,
-      tag: 'carteira',
-      rank: 2000 + Math.max(0, names.indexOf(row.portfolio_id)),
-      side,
-      amount: row.amount,
-    });
-  };
 
   switch (row.kind) {
     case 'RECEITA':
@@ -629,21 +414,6 @@ const membershipsOf = (
       account(row.account_id, 'saida', row.amount);
       account(row.card_id, 'entrada', row.amount);
       break;
-    case 'APORTE':
-      account(row.account_id, 'saida', row.amount);
-      portfolio('entrada');
-      break;
-    case 'RESGATE':
-      portfolio('saida');
-      account(row.account_id, 'entrada', row.amount);
-      break;
-    case 'PROVENTO':
-      if (row.account_id === null) portfolio('entrada');
-      else account(row.account_id, 'entrada', row.amount);
-      break;
-    case 'EVENTO':
-      portfolio(null);
-      break;
   }
   if (out.length === 0) {
     out.push({
@@ -660,7 +430,7 @@ const membershipsOf = (
 
 const groupOf = (
   row: BookRow,
-  by: Exclude<BookGroupBy, 'conta_carteira'>,
+  by: Exclude<BookGroupBy, 'conta'>,
 ): { key: string; label: string } =>
   by === 'dia' ? { key: row.date, label: row.date } : { key: row.kind, label: row.kind };
 
@@ -669,7 +439,6 @@ export const groupBook = (
   data: FinSnapshot,
   rows: readonly BookRow[],
   by: BookGroupBy,
-  portfolioNames: ReadonlyMap<string, string> = new Map(),
 ): readonly BookGroup[] => {
   const order: string[] = [];
   const members = new Map<
@@ -693,8 +462,8 @@ export const groupBook = (
   };
 
   for (const row of rows) {
-    if (by === 'conta_carteira') {
-      for (const m of membershipsOf(data, portfolioNames, row)) {
+    if (by === 'conta') {
+      for (const m of membershipsOf(data, row)) {
         place(m.key, m.label, m.tag, m.rank, { ...row, amount: m.amount, side: m.side });
       }
     } else {
@@ -738,7 +507,7 @@ export const groupBook = (
           previsto: money(netEffect(planned)),
         },
         flow:
-          by === 'conta_carteira'
+          by === 'conta'
             ? {
                 entradas: flowOf(group.rows, 'entrada'),
                 saidas: flowOf(group.rows, 'saida'),
@@ -749,7 +518,7 @@ export const groupBook = (
     .sort((a, b) =>
       by === 'dia'
         ? compareDates(b.key, a.key)
-        : by === 'conta_carteira'
+        : by === 'conta'
           ? a.rank - b.rank || a.label.localeCompare(b.label, 'pt-BR')
           : a.label.localeCompare(b.label, 'pt-BR'),
     )
@@ -806,18 +575,15 @@ export type FlowMonth = {
   readonly month: string;
   readonly receitas: string;
   readonly despesas: string;
-  readonly aportes: string;
   /** Lançado + previsto do mês: o que o mês fecharia. */
   readonly projetado: {
     readonly receitas: string;
     readonly despesas: string;
-    readonly aportes: string;
   };
 };
 
 /**
- * Receitas, despesas e aportes de cada mês, do mesmo livro e das mesmas regras
- * da cascata (RN-U16): o gráfico Receitas × despesas não soma por conta própria.
+ * Receitas e despesas de cada mês, do mesmo livro e das mesmas regras: o gráfico Receitas × despesas não soma por conta própria.
  */
 export const flowSeries = (
   rows: readonly BookRow[],

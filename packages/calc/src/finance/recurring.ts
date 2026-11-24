@@ -1,5 +1,6 @@
 import type {
   FinEntry,
+  FinMovement,
   FinPayment,
   FinRecurring,
   FinSnapshot,
@@ -35,89 +36,27 @@ export const makePayment = (
   };
 };
 
-/** As partes do pagamento para um valor: a primeira origem até o limite, a segunda o resto. */
+/** O pagamento do recorrente: uma origem só, com o valor todo. */
 export const recurringPayments = (
   data: FinSnapshot,
   recurring: FinRecurring,
   amount: Decimal,
   date: string,
-): readonly FinPayment[] => {
-  if (recurring.second_source === null || recurring.covers_up_to === null) {
-    return [makePayment(data, recurring.source, amount, date)];
-  }
-  const first = min(dec(recurring.covers_up_to), amount);
-  const rest = amount.minus(first);
-  return rest.eq(0)
-    ? [makePayment(data, recurring.source, first, date)]
-    : [
-        makePayment(data, recurring.source, first, date),
-        makePayment(data, recurring.second_source, rest, date),
-      ];
-};
-
-/** O recorrente que gera lançamento previsto: o aporte gera só previsto de aporte (LIV-11). */
-type EntryRecurring = FinRecurring & {
-  readonly kind: FinEntry['kind'];
-  readonly category_id: string;
-};
-
-const generatesEntry = (recurring: FinRecurring): recurring is EntryRecurring =>
-  recurring.kind !== 'aporte' && recurring.category_id !== null;
-
-/**
- * LIV-11 · Os aportes previstos do mês: um por recorrente de aporte ativo que
- * não foi pulado nem já lançado (o lançamento do aporte grava o `skip` do mês).
- * Entram no saldo previsto e em "aportes previstos", nunca em Aportes do Saldo
- * do mês (RN-U9).
- */
-export type PlannedAporteItem = {
-  readonly recurring_id: string;
-  readonly name: string;
-  readonly date: string;
-  readonly amount: string;
-  readonly portfolio_id: string;
-  readonly asset_id: string | null;
-  readonly account_id: string;
-};
-
-export const plannedAportes = (
-  data: FinSnapshot,
-  month: string,
-): readonly PlannedAporteItem[] => {
-  const skipped = new Set(data.skips.map((skip) => `${skip.recurring_id}:${skip.month}`));
-  return data.recurrings
-    .filter(
-      (recurring) =>
-        recurring.kind === 'aporte' &&
-        recurring.active &&
-        recurring.portfolio_id != null &&
-        !skipped.has(`${recurring.id}:${month}`),
-    )
-    .map((recurring) => ({
-      recurring_id: recurring.id,
-      name: recurring.name,
-      date: dateInMonth(`${month}-01`, recurring.day),
-      amount: recurring.amount,
-      portfolio_id: recurring.portfolio_id as string,
-      asset_id: recurring.asset_id ?? null,
-      account_id: recurring.source.id,
-    }))
-    .sort((a, b) => compareDates(a.date, b.date));
-};
+): readonly FinPayment[] => [makePayment(data, recurring.source, amount, date)];
 
 const plannedEntry = (
   data: FinSnapshot,
-  recurring: EntryRecurring,
+  recurring: FinRecurring,
   month: string,
   id: string,
 ): FinEntry => {
   const date = dateInMonth(month, recurring.day);
   return {
     id,
-    kind: recurring.kind,
+    kind: recurring.kind as FinEntry['kind'],
     description: recurring.name,
     date,
-    category_id: recurring.category_id,
+    category_id: recurring.category_id as string,
     amount: recurring.amount,
     status: 'prevista',
     recurring_id: recurring.id,
@@ -162,7 +101,7 @@ export const syncRecurring = (
       .map((r) => r.id),
   );
 
-  let changed = generated.length > 0;
+  let changed = generated.length > 0 || moved.length > 0;
   const entries = [...data.entries, ...generated].map((entry) => {
     if (
       entry.status === 'prevista' &&
@@ -270,6 +209,7 @@ export const skipMonth = (
   data: FinSnapshot,
   recurringId: string,
   month: string,
+  today: string,
 ): FinSnapshot => ({
   ...data,
   skips: data.skips.some((s) => s.recurring_id === recurringId && s.month === month)
@@ -323,53 +263,19 @@ export const nextOccurrence = (
 export type RecurringsSummary = {
   readonly receitas: string;
   readonly despesas: string;
-  readonly aportes: string;
-  /** Aportes sobre as receitas recorrentes, em % com uma casa; nulo sem receita. */
-  readonly aportes_share_pct: string | null;
-  /** Efeito no saldo previsto do mês: só o aporte que ainda falta, negativo. */
-  readonly impact: string;
-  /** Aportes do mês que já saíram, e a data do último. */
-  readonly already_left: string;
-  readonly already_left_date: string | null;
 };
 
 const sumOf = (items: readonly FinRecurring[]): Decimal =>
   items.reduce((total, item) => total.plus(item.amount), dec('0'));
 
-export const recurringsSummary = (
-  data: FinSnapshot,
-  today: string,
-): RecurringsSummary => {
+export const recurringsSummary = (data: FinSnapshot): RecurringsSummary => {
   const active = data.recurrings.filter((recurring) => recurring.active);
   const of = (kind: FinRecurring['kind']): Decimal =>
     sumOf(active.filter((recurring) => recurring.kind === kind));
   const receitas = of('receita');
-  const aportes = of('aporte');
-
-  const month = monthKey(today);
-  const pending = plannedAportes(data, month).reduce(
-    (total, item) => total.plus(item.amount),
-    dec('0'),
-  );
-  const skippedNow = new Set(
-    data.skips.filter((skip) => skip.month === month).map((skip) => skip.recurring_id),
-  );
-  const left = active.filter(
-    (recurring) => recurring.kind === 'aporte' && skippedNow.has(recurring.id),
-  );
-  const leftDates = left
-    .map((recurring) => dateInMonth(`${month}-01`, recurring.day))
-    .sort(compareDates);
 
   return {
     receitas: money(receitas),
     despesas: money(of('despesa')),
-    aportes: money(aportes),
-    aportes_share_pct: receitas.gt(0)
-      ? aportes.times(100).div(receitas).toFixed(1)
-      : null,
-    impact: money(pending.negated()),
-    already_left: money(sumOf(left)),
-    already_left_date: leftDates.at(-1) ?? null,
   };
 };

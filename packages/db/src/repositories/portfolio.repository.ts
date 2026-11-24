@@ -147,19 +147,6 @@ export const createPortfolioRepository = (sql: Connection): PortfolioRepository 
     }
   },
 
-  /** Uma consulta para as duas contagens: é o que a tela de exclusão mostra. */
-  legEventIds: async (id: string) => {
-    try {
-      const rows = await sql<{ event_id: string }[]>`
-        SELECT DISTINCT event_id FROM transaction
-         WHERE portfolio_id = ${id} AND event_id IS NOT NULL
-      `;
-      return success(rows.map((row) => row.event_id));
-    } catch (error) {
-      return failure(getRepositoryError(error));
-    }
-  },
-
   reorder: async (ids: readonly string[]) => {
     try {
       const rows = await sql<{ id: string }[]>`

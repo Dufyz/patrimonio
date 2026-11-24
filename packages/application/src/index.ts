@@ -184,7 +184,6 @@ export type {
 } from './interfaces/corporate_event.repository.js';
 export type {
   TransactionUndo,
-  UndoLegs,
   TransactionUndoDraft,
   TransactionUndoRepository,
 } from './interfaces/transaction_undo.repository.js';
@@ -356,21 +355,8 @@ export type {
   DeleteContext,
   DeleteTransactionDeps,
   DeleteTransactionResult,
-  LinkedExpenseChoice,
   UndoResult,
 } from './usecases/transaction/deleteTransaction.usecase.js';
-export { createContribution } from './usecases/ledger/contribution.usecase.js';
-export type {
-  AccountEffect,
-  ContributionInput,
-  ContributionResult,
-} from './usecases/ledger/contribution.usecase.js';
-export { createRedemption } from './usecases/ledger/redemption.usecase.js';
-export type {
-  LinkedExpense,
-  RedemptionInput,
-  RedemptionResult,
-} from './usecases/ledger/redemption.usecase.js';
 export { IDEMPOTENCY_TTL_HOURS, findReplay } from './usecases/transaction/idempotency.js';
 export { interpretTransactionText } from './usecases/transaction/interpretText.js';
 export type {
@@ -388,6 +374,11 @@ export {
   getTransaction,
   listTransactions,
 } from './usecases/transaction/listTransactions.usecase.js';
+export { listInvestmentBook } from './usecases/transaction/investmentBook.usecase.js';
+export type {
+  InvestmentBookDeps,
+  InvestmentBookQuery,
+} from './usecases/transaction/investmentBook.usecase.js';
 export type { ListTransactionsDeps } from './usecases/transaction/listTransactions.usecase.js';
 export { listClosedPositions } from './usecases/position/listClosedPositions.usecase.js';
 export type {

@@ -45,7 +45,8 @@ export type ContributionPlan = {
   readonly max_deviation_after_pp: string | null;
 };
 
-const money = (value: Decimal): string => value.toDecimalPlaces(MONEY_DP).toFixed(MONEY_DP);
+const money = (value: Decimal): string =>
+  value.toDecimalPlaces(MONEY_DP).toFixed(MONEY_DP);
 
 const pp = (value: Decimal): string => value.toDecimalPlaces(MONEY_DP).toFixed(MONEY_DP);
 
@@ -62,14 +63,19 @@ const splitCents = (amount: Decimal, weights: readonly Decimal[]): Decimal[] => 
   if (totalWeight.isZero()) return weights.map(() => zero);
 
   const exact = weights.map((weight) => amount.times(weight).dividedBy(totalWeight));
-  const floored = exact.map((value) => value.toDecimalPlaces(MONEY_DP, Decimal.ROUND_DOWN));
+  const floored = exact.map((value) =>
+    value.toDecimalPlaces(MONEY_DP, Decimal.ROUND_DOWN),
+  );
 
   const spent = floored.reduce((sum, value) => sum.plus(value), zero);
   let leftover = amount.minus(spent).dividedBy(CENT).toDecimalPlaces(0).toNumber();
 
   const order = exact
     .map((value, index) => ({ index, fraction: value.minus(floored[index] ?? zero) }))
-    .sort((left, right) => right.fraction.comparedTo(left.fraction) || left.index - right.index);
+    .sort(
+      (left, right) =>
+        right.fraction.comparedTo(left.fraction) || left.index - right.index,
+    );
 
   const result = [...floored];
 
@@ -127,11 +133,20 @@ export const planContribution = (
 
   const allocated = parts.reduce((sum, value) => sum.plus(value), zero);
 
-  const deviation = (line: ContributionLine & { readonly target_pct: string }, base: Decimal, extra: Decimal) =>
-    percent(new Decimal(line.value).plus(extra), base).minus(new Decimal(line.target_pct));
+  const deviation = (
+    line: ContributionLine & { readonly target_pct: string },
+    base: Decimal,
+    extra: Decimal,
+  ) =>
+    percent(new Decimal(line.value).plus(extra), base).minus(
+      new Decimal(line.target_pct),
+    );
 
   const maxAbs = (values: readonly Decimal[]): Decimal =>
-    values.reduce((largest, value) => (value.abs().greaterThan(largest) ? value.abs() : largest), zero);
+    values.reduce(
+      (largest, value) => (value.abs().greaterThan(largest) ? value.abs() : largest),
+      zero,
+    );
 
   const before = maxAbs(targeted.map((line) => deviation(line, total, zero)));
   const afterDeviation = targeted.map((line) =>
@@ -149,7 +164,9 @@ export const planContribution = (
         deviation_after_pp: pp(afterDeviation[index] ?? zero),
       }))
       .filter((share) => new Decimal(share.amount).greaterThan(0))
-      .sort((left, right) => new Decimal(right.amount).comparedTo(new Decimal(left.amount))),
+      .sort((left, right) =>
+        new Decimal(right.amount).comparedTo(new Decimal(left.amount)),
+      ),
     max_deviation_before_pp: pp(before),
     max_deviation_after_pp: pp(maxAbs(afterDeviation)),
   };

@@ -22,7 +22,9 @@ describe('aporte contra o alvo', () => {
     // Depois de 4.000 o patrimônio é 322.904,12: Ações (35%) ainda ficam um
     // pouco abaixo do alvo, e RF inflação, prefixada e pós-fixada já passam.
     expect(compradas).toEqual(['acoes', 'caixa', 'fiis']);
-    expect(plan.shares.every((share) => new Decimal(share.amount).greaterThan(0))).toBe(true);
+    expect(plan.shares.every((share) => new Decimal(share.amount).greaterThan(0))).toBe(
+      true,
+    );
   });
 
   it('reparte o aporte inteiro quando a falta é maior que ele', () => {
@@ -54,9 +56,11 @@ describe('aporte contra o alvo', () => {
   it('o maior desvio diminui depois do aporte', () => {
     const plan = planContribution(carteira, '4000.00');
 
-    expect(new Decimal(plan.max_deviation_after_pp ?? '0').lessThan(
-      new Decimal(plan.max_deviation_before_pp ?? '0'),
-    )).toBe(true);
+    expect(
+      new Decimal(plan.max_deviation_after_pp ?? '0').lessThan(
+        new Decimal(plan.max_deviation_before_pp ?? '0'),
+      ),
+    ).toBe(true);
   });
 
   it('o desvio depois leva o patrimônio depois do aporte como base', () => {

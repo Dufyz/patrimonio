@@ -26,8 +26,8 @@ const demoPath = (fixture: DemoFixture): string => {
     : join(here, file);
 };
 
-/** `finance_demo`: a demonstração de outubro; `unified_fixture`: o fixture de 11/11 (LIV-16). */
-export type DemoFixture = 'finance_demo' | 'unified_fixture';
+/** `finance_demo`: a demonstração de outubro; `finance_nov`: o fixture de 11/11. */
+export type DemoFixture = 'finance_demo' | 'finance_nov';
 
 export const readFinanceDemo = (fixture: DemoFixture = 'finance_demo'): FinanceDemo =>
   JSON.parse(readFileSync(demoPath(fixture), 'utf8')) as FinanceDemo;

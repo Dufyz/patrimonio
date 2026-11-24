@@ -93,14 +93,9 @@ export const payInvoiceErrors = (
       }),
     );
   }
+  // Data futura vale: o pagamento fica previsto e só sai da conta no dia.
   if (!isIsoDate(input.date)) {
     errors.push(rule('INVOICE_DATE_INVALID', 'Informe a data.', { field: 'date' }));
-  } else if (compareDates(input.date, today) > 0) {
-    errors.push(
-      rule('INVOICE_DATE_INVALID', 'A data do pagamento não pode ser futura.', {
-        field: 'date',
-      }),
-    );
   }
   return errors;
 };
@@ -249,7 +244,7 @@ export const addCardItem = (
     return failure([
       rule(
         'INVOICE_PAID_LOCKED',
-        'Fatura com pagamento não recebe nem perde lançamentos. Exclua o pagamento antes.',
+        'Fatura com pagamento não recebe nem perde movimentações. Exclua o pagamento antes.',
       ),
     ]);
   }
@@ -371,7 +366,7 @@ export const moveToInvoice = (
       ? [
           rule(
             'INVOICE_PAID_LOCKED',
-            'Fatura com pagamento não recebe nem perde lançamentos. Exclua o pagamento antes.',
+            'Fatura com pagamento não recebe nem perde movimentações. Exclua o pagamento antes.',
           ),
         ]
       : null;
@@ -402,7 +397,7 @@ export const moveToInvoice = (
   const part = entry.payments.find((p) => p.source_type === 'cartao');
   if (part === undefined || part.invoice_month === null) {
     return failure([
-      rule('ENTRY_NOT_ON_CARD', 'Só lançamento no cartão muda de fatura.'),
+      rule('ENTRY_NOT_ON_CARD', 'Só movimentação no cartão muda de fatura.'),
     ]);
   }
   const locked = blocked(part.source_id, part.invoice_month);

@@ -54,7 +54,7 @@ const LOAD = `
          NULL::UUID AS category_id, NULL::TEXT AS amount, NULL::TEXT AS status,
          NULL::UUID AS recurring_id, NULL::UUID AS installment_group_id,
          NULL::INTEGER AS installment_no, NULL::INTEGER AS installment_total,
-         NULL::TEXT AS installment_origin, NULL::TEXT AS note, NULL::UUID AS event_id,
+         NULL::TEXT AS installment_origin, NULL::TEXT AS note,
          NULL::INTEGER AS version, NULL::TEXT AS p_source_type, NULL::UUID AS p_source_id,
          NULL::TEXT AS p_amount, NULL::TEXT AS p_invoice_month, NULL::INTEGER AS p_position
     FROM snap
@@ -62,7 +62,7 @@ const LOAD = `
   SELECT 1, NULL::JSONB, e.id, e.kind, e.description, e.date::TEXT, e.category_id,
          e.amount::TEXT, e.status, e.recurring_id, e.installment_group_id,
          e.installment_no, e.installment_total, e.installment_origin::TEXT,
-         e.note, e.event_id, e.version,
+         e.note, e.version,
          p.source_type, p.source_id, p.amount::TEXT, p.invoice_month, p.position
     FROM fin_entry e
     LEFT JOIN fin_entry_payment p ON p.entry_id = e.id
@@ -106,7 +106,6 @@ export const parseSnapshot = (raw: Record<string, Row[]>): FinSnapshot => ({
     role_tag: (r['role_tag'] as string | null) ?? null,
     opening_amount: r['opening_amount'] as string,
     opening_date: r['opening_date'] as string,
-    in_wealth: r['in_wealth'] as boolean,
     archived: r['archived'] as boolean,
     version: r['version'] as number,
   })),
@@ -156,7 +155,6 @@ export const parseSnapshot = (raw: Record<string, Row[]>): FinSnapshot => ({
     recurring_id: (r['recurring_id'] as string | null) ?? null,
     installment: installment(r),
     note: (r['note'] as string | null) ?? null,
-    event_id: (r['event_id'] as string | null) ?? null,
     payments: ((r['payments'] as Row[]) ?? []).map((p) => ({
       source_type: (p['source_type'] as string).toLowerCase() as 'conta' | 'cartao',
       source_id: p['source_id'] as string,
@@ -304,7 +302,6 @@ export const createFinanceRepository = (sql: Connection): FinanceRepository => (
           role_tag: r.role_tag,
           opening_amount: r.opening_amount,
           opening_date: r.opening_date,
-          in_wealth: r.in_wealth,
           archived: r.archived,
           version: r.version,
         }));
@@ -312,7 +309,7 @@ export const createFinanceRepository = (sql: Connection): FinanceRepository => (
           INSERT INTO fin_account ${sql(rows)}
           ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, type = EXCLUDED.type, institution = EXCLUDED.institution,
             role = EXCLUDED.role, role_tag = EXCLUDED.role_tag, opening_amount = EXCLUDED.opening_amount,
-            opening_date = EXCLUDED.opening_date, in_wealth = EXCLUDED.in_wealth,
+            opening_date = EXCLUDED.opening_date,
             archived = EXCLUDED.archived, version = fin_account.version + 1
             WHERE fin_account.version = EXCLUDED.version
           RETURNING id`;
@@ -395,7 +392,6 @@ export const createFinanceRepository = (sql: Connection): FinanceRepository => (
           installment_total: r.installment?.total ?? null,
           installment_origin: r.installment?.origin ?? null,
           note: r.note,
-          event_id: r.event_id ?? null,
           version: r.version,
         }));
         const out = await sql`
@@ -404,7 +400,7 @@ export const createFinanceRepository = (sql: Connection): FinanceRepository => (
             category_id = EXCLUDED.category_id, amount = EXCLUDED.amount, status = EXCLUDED.status,
             recurring_id = EXCLUDED.recurring_id, installment_group_id = EXCLUDED.installment_group_id,
             installment_no = EXCLUDED.installment_no, installment_total = EXCLUDED.installment_total,
-            installment_origin = EXCLUDED.installment_origin, note = EXCLUDED.note, event_id = EXCLUDED.event_id, version = fin_entry.version + 1
+            installment_origin = EXCLUDED.installment_origin, note = EXCLUDED.note, version = fin_entry.version + 1
             WHERE fin_entry.version = EXCLUDED.version
           RETURNING id`;
         guard(rows.length, out.length);

@@ -1,4 +1,3 @@
-import { finance as fin } from '@patrimonio/calc';
 import { dedupeKey } from '@patrimonio/domain';
 import type { OutboxEventDraft } from '@patrimonio/domain';
 import { either, failure, success } from '@patrimonio/shared';
@@ -10,7 +9,6 @@ import {
   NotFoundError,
 } from '../../errors/app-error.js';
 import type { AppError } from '../../errors/app-error.js';
-import { FinanceError } from '../../errors/finance-error.js';
 import type { UnitOfWork } from '../../interfaces/unit-of-work.js';
 import { portfolioLock } from '../transaction/createTransaction.usecase.js';
 
@@ -20,8 +18,6 @@ export type DeletePortfolioInput = {
   readonly transactions: 'move' | 'delete';
   readonly destination_portfolio_id?: string | undefined;
   readonly origin_request_id?: string | undefined;
-  /** `updated_at` que a tela viu; obrigatório quando a carteira tem pernas financeiras. */
-  readonly if_match?: string | undefined;
 };
 
 export type DeletePortfolioResult = {
@@ -34,8 +30,8 @@ export type DeletePortfolioDeps = { readonly unitOfWork: UnitOfWork };
 
 /**
  * Excluir uma carteira é a operação mais destrutiva do cadastro: ou o conteúdo
- * muda de carteira — e aí o patrimônio total não muda, só a leitura por
- * propósito — ou o histórico some, e aí o patrimônio de todas as datas muda.
+ * muda de carteira — e aí o total investido não muda, só a leitura por
+ * propósito — ou o histórico some, e aí o valor de todas as datas muda.
  * As duas exigem digitar o nome.
  */
 export const deletePortfolio = (deps: DeletePortfolioDeps) =>
@@ -106,68 +102,6 @@ export const deletePortfolio = (deps: DeletePortfolioDeps) =>
               });
             }
           } else {
-            // Os aportes com origem em conta voltam às contas: some a perna
-            // financeira, a despesa ligada fica e deixa de apontar (CFG-05).
-            const eventIds = await repositories.portfolios.legEventIds(id);
-            if (eventIds.isFailure()) return eventIds;
-
-            if (eventIds.value.length > 0) {
-              if (input.if_match === undefined) {
-                return failure(
-                  new FinanceError(
-                    [
-                      {
-                        code: 'IF_MATCH_OBRIGATORIO',
-                        message:
-                          'Informe If-Match com a versão que você viu para excluir esta carteira.',
-                      },
-                    ],
-                    428,
-                  ),
-                );
-              }
-              if (
-                new Date(input.if_match).getTime() !==
-                new Date(portfolio.updated_at).getTime()
-              ) {
-                return failure(
-                  new FinanceError(
-                    [
-                      {
-                        code: 'VERSAO_DIVERGENTE',
-                        message: 'A carteira mudou desde que você a abriu.',
-                        details: { current: portfolio.updated_at },
-                      },
-                    ],
-                    409,
-                  ),
-                );
-              }
-
-              const loaded = await repositories.finance.load();
-              if (loaded.isFailure()) return loaded;
-              const before = loaded.value;
-              const ids = new Set(eventIds.value);
-              const after = {
-                ...before,
-                movements: before.movements.filter(
-                  (m) =>
-                    m.event_id === null ||
-                    m.event_id === undefined ||
-                    !ids.has(m.event_id),
-                ),
-                entries: before.entries.map((e) =>
-                  e.event_id !== null && e.event_id !== undefined && ids.has(e.event_id)
-                    ? { ...e, event_id: null }
-                    : e,
-                ),
-              };
-              const saved = await repositories.finance.persist(
-                fin.diffSnapshots(before, after),
-              );
-              if (saved.isFailure()) return saved;
-            }
-
             const removed = await repositories.portfolios.deleteTransactions(id);
             if (removed.isFailure()) return removed;
             deleted = removed.value;
@@ -195,6 +129,6 @@ export const deletePortfolio = (deps: DeletePortfolioDeps) =>
           deleted_transactions: deleted,
         });
       },
-      { locks: ['finance', portfolioLock(id)] },
+      { locks: [portfolioLock(id)] },
     );
   });

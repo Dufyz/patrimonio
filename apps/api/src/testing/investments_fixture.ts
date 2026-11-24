@@ -1,7 +1,7 @@
 import type { Sql } from '@patrimonio/db';
 
 /**
- * §2.3 · O lado de carteiras do fixture de 11/11/2026, gravado direto nas
+ * O lado de carteiras do fixture de 11/11/2026, gravado direto nas
  * tabelas de projeção (o que o worker produz ao consolidar o D-1 = 10/11).
  *
  * Investimentos 54.718,83 e Emergência 140.279,26; renda fixa 157.957,29,
@@ -85,7 +85,7 @@ const TOKEN: Readonly<Record<string, string>> = {
   'Renda fixa': 'class.fixed',
 };
 
-export const seedUnifiedInvestments = async (sql: Sql): Promise<Seeded> => {
+export const seedFixtureInvestments = async (sql: Sql): Promise<Seeded> => {
   const [institution] = await sql<{ id: string }[]>`
     INSERT INTO institution (id, name) VALUES (GEN_RANDOM_UUID(), 'Corretora Fixture') RETURNING id`;
   const portfolios: Record<string, string> = {};
@@ -139,19 +139,15 @@ export const seedUnifiedInvestments = async (sql: Sql): Promise<Seeded> => {
               '1.000000000000', ${total.value.toFixed(12)}, ${total.cost.toFixed(2)})`;
   }
 
-  // A perna de posição do aporte de 09/11 (R$ 2.000,00): a perna de conta já vem
-  // do fixture de Finanças, ligada pelo mesmo `event_id`.
-  const [leg] = await sql<{ event_id: string; id: string }[]>`
-    SELECT event_id, id FROM fin_movement WHERE kind = 'APORTE' LIMIT 1`;
-  if (leg !== undefined) {
-    await sql`
-      INSERT INTO transaction (
-        id, kind, trade_date, settlement_date, portfolio_id, asset_id, institution_id,
-        quantity, unit_price, fees, gross_amount, net_amount, event_id)
-      VALUES (GEN_RANDOM_UUID(), 'buy', '2026-11-09', '2026-11-09',
-              ${portfolios['investimentos'] ?? ''}, ${assets['BOVA11'] ?? ''},
-              ${institution?.id ?? ''}, 15, 133.3333, 0, 2000, -2000, ${leg.event_id})`;
-  }
+  // O aporte de 09/11 (R$ 2.000,00) vive só no livro de Investimentos; em Finanças
+  // há a despesa "Investimentos" do mesmo dia, sem vínculo entre as duas.
+  await sql`
+    INSERT INTO transaction (
+      id, kind, trade_date, settlement_date, portfolio_id, asset_id, institution_id,
+      quantity, unit_price, fees, gross_amount, net_amount)
+    VALUES (GEN_RANDOM_UUID(), 'buy', '2026-11-09', '2026-11-09',
+            ${portfolios['investimentos'] ?? ''}, ${assets['BOVA11'] ?? ''},
+            ${institution?.id ?? ''}, 15, 133.3333, 0, 2000, -2000)`;
 
   return {
     institution: institution?.id ?? '',

@@ -10,6 +10,7 @@ import {
   dismissPayoutSchema,
   createTransactionSchema,
   getTransactionSchema,
+  listInvestmentBookSchema,
   listTransactionsSchema,
   previewTransactionSchema,
 } from '@patrimonio/contracts';
@@ -25,6 +26,8 @@ export const transactionRoutes = (deps: TransactionDeps): Router => {
 
   router.get('/transactions', validate(listTransactionsSchema), controller.list);
   router.post('/transactions', validate(createTransactionSchema), controller.create);
+  // Antes de `/transactions/:transaction_id`, senão "book" vira um id.
+  router.get('/transactions/book', validate(listInvestmentBookSchema), controller.book);
   router.post(
     '/transactions/interpret',
     validate(interpretTransactionSchema),

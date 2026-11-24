@@ -73,7 +73,10 @@ afterEach(async () => {
 describe('PM antes → depois do aporte', () => {
   it('vem da posição do dia anterior e da do dia do aporte', async () => {
     const rows = unwrapSuccess(
-      await createLedgerRepository(tx).bookRows({ from: '2026-10-01', to: '2026-10-31' }),
+      await createLedgerRepository(tx).movements({
+        from: '2026-10-01',
+        to: '2026-10-31',
+      }),
     );
     const second = rows.find((r) => r.asset_name === 'ITUB4' && r.date === '2026-10-12');
 
@@ -83,7 +86,10 @@ describe('PM antes → depois do aporte', () => {
 
   it('o primeiro aporte não tem PM antes, e dois no mesmo dia ficam sem PM', async () => {
     const rows = unwrapSuccess(
-      await createLedgerRepository(tx).bookRows({ from: '2026-10-01', to: '2026-10-31' }),
+      await createLedgerRepository(tx).movements({
+        from: '2026-10-01',
+        to: '2026-10-31',
+      }),
     );
     const first = rows.find((r) => r.asset_name === 'ITUB4' && r.date === '2026-10-05');
     const sameDay = rows.filter((r) => r.asset_name === 'WEGE3');

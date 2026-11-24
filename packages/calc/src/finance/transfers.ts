@@ -2,7 +2,7 @@ import type { FinMovement, FinSnapshot } from '@patrimonio/domain';
 import { failure, success } from '@patrimonio/shared';
 import type { Either } from '@patrimonio/shared';
 
-import { compareDates, isIsoDate } from './dates.js';
+import { isIsoDate } from './dates.js';
 import { rule } from './errors.js';
 import type { FinRuleError } from './errors.js';
 import { findAccount } from './lookup.js';
@@ -26,7 +26,6 @@ export type TransferInput = {
 export const validateTransfer = (
   data: FinSnapshot,
   input: TransferInput,
-  today: string,
 ): readonly FinRuleError[] => {
   const errors: FinRuleError[] = [];
   const from = findAccount(data, input.from_account_id);
@@ -94,9 +93,10 @@ const legs = (
       account_id: input.from_account_id,
       kind: 'transferencia_saida',
       amount: money(amount.neg()),
-      description: `Transferência para ${to}`,
+      description: recurring?.name ?? `Transferência para ${to}`,
       note,
       transfer_id: transferId,
+      ...link,
     },
     {
       id: ids[1],
@@ -104,9 +104,10 @@ const legs = (
       account_id: input.to_account_id,
       kind: 'transferencia_entrada',
       amount: money(amount),
-      description: `Transferência de ${from}`,
+      description: recurring?.name ?? `Transferência de ${from}`,
       note,
       transfer_id: transferId,
+      ...link,
     },
   ];
 };
@@ -133,7 +134,6 @@ export const updateTransfer = (
   data: FinSnapshot,
   transferId: string,
   input: TransferInput,
-  today: string,
 ): Either<readonly FinRuleError[], FinSnapshot> => {
   const existing = data.movements.filter(
     (movement) => movement.transfer_id === transferId,

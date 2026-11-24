@@ -32,7 +32,7 @@ export const dismissPayout = (deps: DismissPayoutDeps) =>
         const found = await repositories.transactions.findById(id);
         if (found.isFailure()) return found;
         if (found.value === null) {
-          return failure(new NotFoundError(`Lançamento ${id} não encontrado`));
+          return failure(new NotFoundError(`Movimentação ${id} não encontrada`));
         }
 
         return success(found.value);
@@ -48,7 +48,7 @@ export const dismissPayout = (deps: DismissPayoutDeps) =>
     if (payout.confirmed_at !== null) {
       return yield* failure(
         new BadRequestError(
-          'Este provento já foi recebido: para desfazer, exclua o lançamento',
+          'Este provento já foi recebido: para desfazer, exclua a movimentação',
         ),
       );
     }

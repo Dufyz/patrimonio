@@ -30,32 +30,6 @@ const compareDatesText = (a: string, b: string): number => (a < b ? -1 : a > b ?
 
 type RuleResult<T> = Either<readonly fin.FinRuleError[], T>;
 
-/** Os aportes previstos de hoje até `target`, por mês, como a série e o saldo previsto os leem. */
-const plannedAportesUntil = (
-  data: FinSnapshot,
-  today: string,
-  target: string,
-): fin.PlannedAporte[] => {
-  const aportes: fin.PlannedAporte[] = [];
-  for (
-    let month = fin.monthKey(today);
-    month <= fin.monthKey(target);
-    month = fin.shiftMonthKey(month, 1)
-  ) {
-    for (const item of fin.plannedAportes(data, month)) {
-      aportes.push({
-        date: item.date,
-        amount: item.amount,
-        account_id: item.account_id,
-        label: item.name,
-        id: `previsto-aporte:${item.recurring_id}:${fin.monthKey(item.date)}`,
-        portfolio_id: item.portfolio_id,
-      });
-    }
-  }
-  return aportes;
-};
-
 /** Opções comuns das escritas: preview, chave de idempotência e If-Match. */
 export type WriteMeta = {
   readonly preview?: boolean | undefined;
@@ -143,9 +117,8 @@ export const financeUseCases = (deps: FinanceDeps) => ({
   getSnapshot: () => runRead(deps, (data, today) => ({ today, ...data })),
 
   /**
-   * LIV-02 · O livro unificado: Finanças e carteiras numa leitura de duas consultas
-   * (a foto de Finanças e as movimentações de carteira do período). Os totais saem
-   * das linhas já filtradas, então respeitam os filtros e não dependem da página.
+   * O livro de Finanças. Os totais saem das linhas já filtradas, então respeitam os
+   * filtros e não dependem da página.
    */
   getBook: (
     period: Period,
@@ -154,32 +127,28 @@ export const financeUseCases = (deps: FinanceDeps) => ({
     limit: number,
     group: fin.BookGroupBy | undefined,
   ) =>
-    deps.unitOfWork.run<AppError, unknown>(async ({ finance, ledger }) => {
+    deps.unitOfWork.run<AppError, unknown>(async ({ finance }) => {
       const loaded = await finance.load();
       if (loaded.isFailure()) return loaded;
-      const range = resolveRange(period, deps.clock.today());
-      const investments = await ledger.bookRows(range);
-      if (investments.isFailure()) return investments;
+      const today = deps.clock.today();
+      const range = resolveRange(period, today);
 
       const data = loaded.value;
-      const all = fin.bookRows(data, investments.value, range);
+      const all = fin.bookRows(data, today);
       const rows = fin.filterBook(data, all, { ...filters, range });
       const page = fin.paginateBook(rows, cursor, limit);
-      const names = new Map(
-        investments.value.map((row) => [row.portfolio_id, row.portfolio_name] as const),
-      );
       return success({
         range,
         rows: page.rows,
         next_cursor: page.next_cursor,
         totals: fin.bookTotals(rows, fin.rowNatureOf(data)),
         count: rows.length,
-        groups: group === undefined ? null : fin.groupBook(data, rows, group, names),
+        groups: group === undefined ? null : fin.groupBook(data, rows, group),
         // Os previstos sem data: fora de qualquer período e de todo total, mas
         // com os mesmos filtros (tipo, conta, categoria, busca) da lista.
         undated: fin.filterBook(
           data,
-          fin.bookRows(data, []).filter((row) => row.date === UNDATED_DATE),
+          all.filter((row) => row.date === UNDATED_DATE),
           { ...filters, range: { from: UNDATED_DATE, to: UNDATED_DATE } },
         ),
       });
@@ -187,18 +156,14 @@ export const financeUseCases = (deps: FinanceDeps) => ({
 
   /** Os `count` meses que terminam em `month`, para Receitas × despesas. */
   getFlowSeries: (month: string, count: number) =>
-    deps.unitOfWork.run<AppError, unknown>(async ({ finance, ledger }) => {
+    deps.unitOfWork.run<AppError, unknown>(async ({ finance }) => {
       const loaded = await finance.load();
       if (loaded.isFailure()) return loaded;
       const months = Array.from({ length: count }, (_, index) =>
         fin.shiftMonthKey(month, index - (count - 1)),
       );
-      const first = months[0] ?? month;
-      const range = { from: fin.monthStart(first), to: fin.monthRange(month).to };
-      const investments = await ledger.bookRows(range);
-      if (investments.isFailure()) return investments;
       const data = loaded.value;
-      const rows = fin.bookRows(data, investments.value, range);
+      const rows = fin.bookRows(data, deps.clock.today());
       return success({ months: fin.flowSeries(rows, months, fin.rowNatureOf(data)) });
     }),
 
@@ -208,11 +173,7 @@ export const financeUseCases = (deps: FinanceDeps) => ({
     ),
 
   /**
-   * LIV-09 · Patrimônio e Livre após faturas. `emCarteiras` é a soma das carteiras
-   * na última consolidação (`null` quando nenhuma foi consolidada).
-   */
-  /**
-   * LIV-10 · Saldo previsto em `date` e, com `from`/`to`, a série diária com o
+   * Saldo previsto em `date` e, com `from`/`to`, a série diária com o
    * menor saldo. Uma função serve Visão geral, Contas e qualquer outra leitura.
    */
   getForecast: (query: {
@@ -222,23 +183,17 @@ export const financeUseCases = (deps: FinanceDeps) => ({
   }) =>
     runRead(deps, (data, today) => {
       const target = query.date ?? query.to ?? fin.endOfMonth(today);
-      const aportes = plannedAportesUntil(data, today, target);
       return {
         date: target,
-        balance: fin.projectedBalance(data, target, today, aportes),
-        parts: fin.projectedParts(data, target, today, aportes),
-        planned_aportes: aportes.filter((a) => a.date <= target),
+        balance: fin.projectedBalance(data, target, today),
+        parts: fin.projectedParts(data, target, today),
         series: fin.forecastSeries(
           data,
           { from: query.from ?? fin.startOfMonth(today), to: target },
           today,
-          aportes,
         ),
       };
     }),
-
-  getWealth: (emCarteiras: string | null) =>
-    runRead(deps, (data, today) => fin.wealthSummary(data, today, emCarteiras)),
 
   listEntries: (
     filters: Omit<fin.EntryFilters, 'range'> & Period,
@@ -276,21 +231,14 @@ export const financeUseCases = (deps: FinanceDeps) => ({
     runRead(deps, (data, today) => {
       const range = resolveRange(period, today);
       const overview = fin.accountsOverview(data, range, today, showArchived);
-      // CTA-01 · o previsto de fim de mês, por conta, pela mesma função do total (RN-U16).
+      // O previsto de fim de mês, por conta, pela mesma função do total.
       const target = fin.endOfMonth(today);
-      const aportes = plannedAportesUntil(data, today, target);
       const accounts = overview.accounts.map((row) => ({
         ...row,
-        projected_month_end: fin.projectedBalance(
-          data,
-          target,
-          today,
-          aportes,
-          row.account.id,
-        ),
-        next_planned: fin.nextPlanned(data, row.account.id, today, aportes),
+        projected_month_end: fin.projectedBalance(data, target, today, row.account.id),
+        next_planned: fin.nextPlanned(data, row.account.id, today),
       }));
-      const counted = accounts.filter((r) => !r.account.archived && r.account.in_wealth);
+      const counted = accounts.filter((r) => !r.account.archived);
       return {
         range,
         ...overview,
@@ -299,14 +247,14 @@ export const financeUseCases = (deps: FinanceDeps) => ({
           fin.total(counted.map((r) => fin.dec(r.projected_month_end))),
         ),
         projected_on: target,
-        /** CTA-01 · Faturas a pagar e livre após faturas, as mesmas contas da Visão geral. */
-        debt: fin.wealthSummary(data, today, null),
+        /** Faturas a pagar e livre após faturas, as mesmas contas da Visão geral. */
+        debt: fin.financeSummary(data, today),
         as_of: today,
       };
     }),
 
   getStatement: (accountId: string, period: Period) =>
-    deps.unitOfWork.run<AppError, unknown>(async ({ finance, ledger }) => {
+    deps.unitOfWork.run<AppError, unknown>(async ({ finance }) => {
       const loaded = await finance.load();
       if (loaded.isFailure()) return loaded;
       const data = loaded.value;
@@ -316,28 +264,15 @@ export const financeUseCases = (deps: FinanceDeps) => ({
       const range = resolveRange(period, today);
       const stmt = fin.statement(data, accountId, range, today);
 
-      // O portfolio de cada perna de carteira, pela ligação do evento.
-      const rows = await ledger.bookRows({ from: account.opening_date, to: range.to });
-      if (rows.isFailure()) return rows;
-      const portfolioByEvent = new Map<string, string>();
-      for (const row of rows.value) {
-        if (row.event_id !== null) portfolioByEvent.set(row.event_id, row.portfolio_id);
-      }
-      const portfolioNames = new Map(
-        rows.value.map((row) => [row.portfolio_id, row.portfolio_name] as const),
-      );
       const accountName = (id: string | undefined): string | null =>
         id === undefined ? null : (pick(data.accounts, id)?.name ?? null);
       const categoryName = (id: string | null): string | null =>
         id === null ? null : (pick(data.categories, id)?.name ?? null);
-      const portfolioName = (id: string | null | undefined): string =>
-        (id === null || id === undefined ? undefined : portfolioNames.get(id)) ??
-        'carteira';
 
       const lines = stmt.lines.map((line) => {
         const movement =
           line.entry_id === null ? pick(data.movements, line.id) : undefined;
-        const base = { ...line, portfolio_id: null as string | null };
+        const base = { ...line };
         if (line.origin === 'lancamento') {
           const income = Number(line.amount) > 0;
           return {
@@ -377,58 +312,47 @@ export const financeUseCases = (deps: FinanceDeps) => ({
             to: entering ? account.name : counterpart,
           };
         }
-        const portfolioId =
-          movement?.event_id == null
-            ? null
-            : (portfolioByEvent.get(movement.event_id) ?? null);
-        if (line.origin === 'aporte') {
-          return {
-            ...base,
-            kind: 'aporte',
-            portfolio_id: portfolioId,
-            from: account.name,
-            to: portfolioName(portfolioId),
-          };
-        }
-        if (line.origin === 'resgate' || line.origin === 'provento') {
-          return {
-            ...base,
-            kind: line.origin,
-            portfolio_id: portfolioId,
-            from: portfolioName(portfolioId),
-            to: account.name,
-          };
-        }
         return { ...base, kind: 'ajuste', from: null, to: null };
       });
 
-      const target = range.to;
-      const aportes = plannedAportesUntil(data, today, target);
-      const planned = fin
-        .plannedStatement(data, accountId, today, range, aportes)
-        .map((line) => {
-          const card = line.card_id === null ? undefined : pick(data.cards, line.card_id);
-          if (line.origin === 'receita') {
-            return { ...line, from: categoryName(line.category_id), to: account.name };
-          }
-          if (line.origin === 'despesa') {
-            return { ...line, from: null, to: categoryName(line.category_id) };
-          }
-          if (line.origin === 'aporte') {
-            return { ...line, from: account.name, to: portfolioName(line.portfolio_id) };
-          }
-          return { ...line, from: account.name, to: card?.name ?? null };
-        });
+      // As transferências recorrentes dos meses à frente ainda não estão gravadas:
+      // a outra perna é procurada no que a projeção calcula.
+      const projectedMoves = fin.withProjectedRecurrings(data, today, range.to).movements;
+      const planned = fin.plannedStatement(data, accountId, today, range).map((line) => {
+        const card = line.card_id === null ? undefined : pick(data.cards, line.card_id);
+        if (line.origin === 'receita') {
+          return { ...line, from: categoryName(line.category_id), to: account.name };
+        }
+        if (line.origin === 'despesa') {
+          return { ...line, from: null, to: categoryName(line.category_id) };
+        }
+        if (line.origin === 'transferencia') {
+          const other = projectedMoves.find(
+            (m) =>
+              m.transfer_id !== null &&
+              m.transfer_id === line.transfer_id &&
+              m.id !== line.id,
+          );
+          const counterpart = accountName(other?.account_id);
+          const entering = Number(line.amount) > 0;
+          return {
+            ...line,
+            from: entering ? counterpart : account.name,
+            to: entering ? account.name : counterpart,
+          };
+        }
+        return { ...line, from: account.name, to: card?.name ?? null };
+      });
       const future = compareDatesText(range.to, today) > 0;
       const last = planned.at(-1);
       const article =
         last === undefined
           ? ''
-          : last.origin === 'aporte'
-            ? 'o aporte previsto'
-            : last.origin === 'fatura'
-              ? 'a fatura prevista'
-              : 'o lançamento previsto';
+          : last.origin === 'fatura'
+            ? 'a fatura prevista'
+            : last.origin === 'transferencia'
+              ? 'a transferência prevista'
+              : 'a movimentação prevista';
 
       return success({
         account,
@@ -489,7 +413,7 @@ export const financeUseCases = (deps: FinanceDeps) => ({
       return {
         cards,
         /** CRT-01/02 · Os mesmos números de Livre após faturas que Visão geral e Contas leem. */
-        wealth: fin.wealthSummary(data, today, null),
+        wealth: fin.financeSummary(data, today),
         as_of: today,
         upcoming: fin.upcomingInvoices(data, today),
         open_total: fin.money(fin.openInvoicesTotal(data, today)),
@@ -655,14 +579,9 @@ export const financeUseCases = (deps: FinanceDeps) => ({
         const summary = fin.invoiceSummary(data, card, payKey, today);
         const payLines = fin.invoiceLines(data, card, payKey);
         const totals = fin.invoiceTotals(payLines);
-        const after = fin.projectedBalance(
-          data,
-          summary.due,
-          today,
-          plannedAportesUntil(data, today, summary.due),
-        );
+        const after = fin.projectedBalance(data, summary.due, today);
         const before = fin.dec(after).plus(summary.remaining);
-        const owedBefore = fin.wealthSummary(data, today, null).total_devido;
+        const owedBefore = fin.financeSummary(data, today).total_devido;
         const spent = fin.categoryBreakdown(
           data,
           'despesa',
@@ -923,7 +842,7 @@ export const financeUseCases = (deps: FinanceDeps) => ({
         ...recurring,
         next_planned: fin.nextOccurrence(data, recurring, today),
       })),
-      summary: fin.recurringsSummary(data, today),
+      summary: fin.recurringsSummary(data),
     })),
 
   createRecurring: (input: fin.RecurringInput, meta: WriteMeta = {}) =>
@@ -946,12 +865,18 @@ export const financeUseCases = (deps: FinanceDeps) => ({
       'recurring.update',
       { id, input },
       meta,
-      (data) =>
+      (data, ctx) =>
         lift(fin.updateRecurringFields(data, id, input), (v) => {
-          const refreshed = fin.refreshPending(v.data, v.recurring);
+          // Trocar entre transferência e receita/despesa tira o pendente do tipo
+          // antigo; o sync gera o do mês no tipo novo.
+          const refreshed = fin.syncRecurring(
+            fin.refreshPending(v.data, v.recurring, ctx.today),
+            ctx.today,
+            ctx.newId,
+          );
           return ok(refreshed, {
             recurring: v.recurring,
-            pending_changes: fin.pendingChanges(data, refreshed, id),
+            pending_changes: fin.pendingChanges(data, refreshed, id, ctx.today),
           });
         }),
       { version: byId('recurrings')(id) },
@@ -974,10 +899,10 @@ export const financeUseCases = (deps: FinanceDeps) => ({
     ),
 
   skipRecurringMonth: (id: string, month: string, meta: WriteMeta = {}) =>
-    run(deps, 'recurring.skip', { id, month }, meta, (data) =>
+    run(deps, 'recurring.skip', { id, month }, meta, (data, ctx) =>
       pick(data.recurrings, id) === undefined
         ? notFound('RECURRING_NOT_FOUND', 'Recorrente não encontrado.')
-        : success(ok(fin.skipMonth(data, id, month), { id, month })),
+        : success(ok(fin.skipMonth(data, id, month, ctx.today), { id, month })),
     ),
 
   deleteRecurring: (id: string, meta: WriteMeta = {}) =>
@@ -986,10 +911,10 @@ export const financeUseCases = (deps: FinanceDeps) => ({
       'recurring.delete',
       { id },
       meta,
-      (data) =>
+      (data, ctx) =>
         pick(data.recurrings, id) === undefined
           ? notFound('RECURRING_NOT_FOUND', 'Recorrente não encontrado.')
-          : success(ok(fin.removeRecurring(data, id), { id })),
+          : success(ok(fin.removeRecurring(data, id, ctx.today), { id })),
       { version: byId('recurrings')(id) },
     ),
 
@@ -1091,17 +1016,15 @@ export const financeUseCases = (deps: FinanceDeps) => ({
       input,
       meta,
       (data, ctx) =>
-        lift(fin.createTransfer(data, input, ctx.today, ctx.newId), (v) =>
+        lift(fin.createTransfer(data, input, ctx.newId), (v) =>
           ok(v.data, { transfer_id: v.transfer_id }),
         ),
       { status: 201 },
     ),
 
   updateTransfer: (id: string, input: fin.TransferInput, meta: WriteMeta = {}) =>
-    run(deps, 'transfer.update', { id, input }, meta, (data, ctx) =>
-      lift(fin.updateTransfer(data, id, input, ctx.today), (next) =>
-        ok(next, { transfer_id: id }),
-      ),
+    run(deps, 'transfer.update', { id, input }, meta, (data) =>
+      lift(fin.updateTransfer(data, id, input), (next) => ok(next, { transfer_id: id })),
     ),
 
   deleteTransfer: (id: string, meta: WriteMeta = {}) =>

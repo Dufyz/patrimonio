@@ -43,21 +43,14 @@ const rows: readonly Entry[] = [
   [
     'get',
     '/finance/forecast',
-    'Saldo previsto numa data (Em contas + previstos − aportes previstos − faturas) e a série com o menor saldo',
+    'Saldo previsto numa data (Em contas + previstos − faturas) e a série com o menor saldo',
     c.finForecastSchema,
     { 200: READ },
   ],
   [
     'get',
-    '/finance/wealth',
-    'Patrimônio total (Em carteiras + Em contas) e Livre após faturas, de uma leitura só',
-    c.finWealthSchema,
-    { 200: READ },
-  ],
-  [
-    'get',
     '/finance/book',
-    'Livro unificado: Finanças e carteiras com filtros por tipo, situação, conta, carteira, ativo e classe; totais independem da página',
+    'Livro de Finanças com filtros por tipo, situação, conta, cartão e categoria; totais independem da página',
     c.listBookSchema,
     { 200: READ },
   ],
@@ -93,7 +86,7 @@ const rows: readonly Entry[] = [
   [
     'get',
     '/finance/flow-series',
-    'Receitas, despesas e aportes por mês, lançado e previsto',
+    'Receitas e despesas por mês, lançado e previsto',
     c.flowSeriesSchema,
     { 200: READ },
   ],

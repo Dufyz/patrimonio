@@ -47,9 +47,6 @@ const ORIGIN_TAG: Readonly<Record<FinMovementKind, string>> = {
   transferencia_entrada: 'transferência',
   transferencia_saida: 'transferência',
   ajuste: 'ajuste',
-  aporte: 'aporte',
-  resgate: 'resgate',
-  provento: 'provento',
 };
 
 const MONTHS = [
@@ -292,7 +289,7 @@ export const accountsOverview = (
           .map((c) => c.name),
       };
     });
-  const counted = rows.filter((row) => !row.account.archived && row.account.in_wealth);
+  const counted = rows.filter((row) => !row.account.archived);
   return {
     accounts: rows,
     total_balance: money(total(counted.map((row) => dec(row.balance)))),
@@ -304,7 +301,7 @@ export const accountsOverview = (
 export const totalInAccounts = (data: FinSnapshot, today: string): Decimal =>
   total(
     data.accounts
-      .filter((account) => !account.archived && account.in_wealth)
+      .filter((account) => !account.archived)
       .map((account) => accountBalance(data, account.id, today)),
   );
 
@@ -341,7 +338,7 @@ export const dailyTotalInAccounts = (
   today: string,
 ): readonly DailyBalance[] => {
   const series = data.accounts
-    .filter((account) => !account.archived && account.in_wealth)
+    .filter((account) => !account.archived)
     .map((account) => dailyBalances(data, account.id, range, today));
   const first = series[0] ?? [];
   return first.map((point, index) => ({

@@ -70,7 +70,6 @@ const decimalComma = (value: string): string => value.replace('.', ',');
 export type FinanceHandler =
   | 'snapshot'
   | 'overview'
-  | 'wealth'
   | 'forecast'
   | 'search'
   | 'listCategories'
@@ -150,12 +149,6 @@ export const createFinanceController = (deps: FinanceRouteDeps): FinanceControll
         to: q(r)['to'] as string | undefined,
       }),
     ),
-    // O valor das carteiras vem da última consolidação; sem nenhuma, o patrimônio é nulo.
-    wealth: read(async () => {
-      const portfolios = await deps.usecases.listPortfolios({ includeArchived: false });
-      if (portfolios.isFailure()) return portfolios;
-      return uc.getWealth(portfolios.value.total);
-    }),
     search: read(
       (r) => uc.search(q(r)['q'] as string, q(r)['limit'] as number | undefined),
       (groups) => ({ groups }),
@@ -307,10 +300,7 @@ export const createFinanceController = (deps: FinanceRouteDeps): FinanceControll
           situations: list('situacao') as never,
           accounts: list('conta'),
           cards: list('cartao'),
-          portfolios: list('carteira'),
-          assets: list('ativo'),
           categories: list('categoria'),
-          classes: list('classe'),
           q: query['q'] as string | undefined,
         },
         query['cursor'] as string | undefined,
