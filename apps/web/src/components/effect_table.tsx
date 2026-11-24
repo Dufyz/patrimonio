@@ -9,7 +9,7 @@ import { Label } from './primitives.js';
 
 /**
  * CMP-09 · Bloco "Efeito": antes → depois. Único componente do app: atende os
- * modais de lançamento do fluxo (linhas em centavos) e os de carteira (linhas
+ * modais de movimentação do fluxo (linhas em centavos) e os de carteira (linhas
  * que o preview da `api` devolveu).
  *
  * Antes era um por área; o teste de convenções falha se surgir outro.

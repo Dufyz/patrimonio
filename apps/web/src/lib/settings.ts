@@ -64,7 +64,7 @@ export const plural = (count: number, one: string, many: string): string =>
 
 /**
  * O que prende a exclusão, em palavras. Nulo quando nada prende — a tela então
- * não escreve nada, porque "0 lançamentos" numa linha não diz coisa alguma.
+ * não escreve nada, porque "0 movimentações" numa linha não diz coisa alguma.
  */
 export const portfolioHold = (blocking: {
   readonly transactions: number;

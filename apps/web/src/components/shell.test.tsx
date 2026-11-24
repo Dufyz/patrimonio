@@ -44,7 +44,7 @@ const groups = [
     title: null,
     entries: [
       { id: 'visao-geral', label: 'Visão geral', icon: 'grid', path: '/' },
-      { id: 'lancamentos', label: 'Lançamentos', icon: 'swap', path: '/lancamentos' },
+      { id: 'lancamentos', label: 'Movimentações', icon: 'swap', path: '/lancamentos' },
     ],
   },
   {
@@ -156,12 +156,12 @@ describe('casca única', () => {
       'Planejamento',
       'Cadastros',
     ]);
-    // Visão geral e Lançamentos abrem a barra, soltos, antes de qualquer grupo.
+    // Visão geral e Movimentações abrem a barra, soltos, antes de qualquer grupo.
     const labels = within(nav())
       .getAllByRole('button')
       .map((button) => button.getAttribute('title') ?? button.textContent);
-    expect(labels.indexOf('Visão geral')).toBeLessThan(labels.indexOf('Lançamentos'));
-    expect(labels.indexOf('Lançamentos')).toBeLessThan(labels.indexOf('Contas'));
+    expect(labels.indexOf('Visão geral')).toBeLessThan(labels.indexOf('Movimentações'));
+    expect(labels.indexOf('Movimentações')).toBeLessThan(labels.indexOf('Contas'));
     expect(labels.at(-1)).toBe('Configurações');
   });
 
@@ -311,7 +311,7 @@ describe('gaveta e janela estreita (NAV-05)', () => {
     );
   });
 
-  it('em janela larga o lançamento fica disponível', () => {
+  it('em janela larga a movimentação fica disponível', () => {
     shell({ width: 1440 });
     expect(document.querySelector('[data-consulta]')).toHaveAttribute(
       'data-consulta',
@@ -368,15 +368,15 @@ describe('sobreposições', () => {
       <ConfirmDialog
         open
         title="Excluir carteira"
-        subject="a carteira Longo prazo, com 28 posições e 412 lançamentos"
-        consequence="Os lançamentos são apagados junto; não dá para desfazer."
+        subject="a carteira Longo prazo, com 28 posições e 412 movimentações"
+        consequence="As movimentações são apagados junto; não dá para desfazer."
         onConfirm={vi.fn()}
         onCancel={vi.fn()}
       />,
     );
 
     expect(
-      screen.getByText('a carteira Longo prazo, com 28 posições e 412 lançamentos'),
+      screen.getByText('a carteira Longo prazo, com 28 posições e 412 movimentações'),
     ).toBeVisible();
     expect(screen.getByRole('button', { name: 'Excluir' })).toHaveClass('bg-negative');
   });

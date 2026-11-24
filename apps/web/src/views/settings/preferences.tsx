@@ -14,7 +14,6 @@ import { BACKUP_KIND_LABEL, backupSummary, formatBytes } from '../../lib/setting
 import {
   DATE_FORMATS,
   DEFAULT_PERIODS,
-  HOME_SCOPES,
   HOME_SCREENS,
   WEEK_STARTS,
   readDisplay,
@@ -168,7 +167,7 @@ export const DisplaySection = (): React.ReactElement => {
       </SettingsPanel>
 
       <SettingsPanel title="Ao abrir o app" hint="o ponto de partida de cada sessão">
-        <Row title="Tela inicial" hint="Visão geral, com o escopo escolhido ao lado.">
+        <Row title="Tela inicial" hint="A tela em que o app abre, uma vez por sessão.">
           <Pick
             label="Tela inicial"
             value={display.homeScreen}
@@ -178,17 +177,10 @@ export const DisplaySection = (): React.ReactElement => {
             }
           />
         </Row>
-        <Row title="Escopo da Visão geral" hint="Tudo, Fluxo ou Investimentos.">
-          <Pick
-            label="Escopo da Visão geral"
-            value={display.homeScope}
-            options={HOME_SCOPES}
-            onChange={(value) =>
-              choose('homeScope', value as DisplayPreferences['homeScope'])
-            }
-          />
-        </Row>
-        <Row title="Período padrão" hint="Usado em Visão geral, Movimentações e Contas.">
+        <Row
+          title="Período padrão"
+          hint="Usado em Finanças: Visão geral, Movimentações e Contas."
+        >
           <Pick
             label="Período padrão"
             value={display.defaultPeriod}

@@ -48,7 +48,7 @@ export const TableToolbar = ({
   readonly counter?: React.ReactNode;
   /** Ícone antes do resumo, onde a prancha traz um (Recorrentes). */
   readonly counterIcon?: IconName;
-  /** O seletor "Agrupar: Dia", só em Lançamentos: fica na barra, antes de Filtrar. */
+  /** O seletor "Agrupar: Dia", só em Movimentações: fica na barra, antes de Filtrar. */
   readonly group?: React.ReactNode;
   readonly filterFields: readonly FilterField[];
   readonly filters: FilterState;

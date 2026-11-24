@@ -32,9 +32,7 @@ describe('Exibição: preferências (CFG-02)', () => {
 
   it('cada escolha persiste e valor inválido volta ao padrão', () => {
     const storage = memory();
-    writeDisplay('homeScope', 'fluxo', storage);
     writeDisplay('dateFormat', 'iso', storage);
-    expect(readDisplay(storage).homeScope).toBe('fluxo');
     expect(readDisplay(storage).dateFormat).toBe('iso');
     storage.setItem('patrimonio.display.weekStart', 'quarta');
     expect(readDisplay(storage).weekStart).toBe('domingo');

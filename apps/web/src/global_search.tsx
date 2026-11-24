@@ -16,13 +16,13 @@ import type { SearchActionId, SearchScreen, SearchTarget } from './lib/search.js
 /**
  * NAV-007 · A busca global, uma só para a aplicação inteira.
  *
- * É a paleta de Investimentos — ativos, papéis do mercado, lançamentos, telas e
+ * É a paleta de Investimentos — ativos, papéis do mercado, movimentações, telas e
  * ações — com Finanças como mais um grupo e as telas de todas as áreas na lista
  * "Ir para". Ela mora na casca: abre com ⌘K em qualquer tela, e o que ela
  * escolhe leva à área certa.
  */
 
-/** As ações da paleta que o modal de lançamento executa. */
+/** As ações da paleta que o modal de movimentação executa. */
 const READY_ACTIONS: ReadonlySet<SearchActionId> = new Set([
   'new_transaction',
   'buy_asset',
@@ -97,7 +97,7 @@ export const GlobalSearch = ({
       scopeFor: (id) =>
         id === ALL_PORTFOLIOS ? ALL_SCOPE : (scopeForPortfolioId(id, slugs) ?? scope),
     });
-    // Ação não é navegação: quem a executa é o modal de lançamento, logo abaixo.
+    // Ação não é navegação: quem a executa é o modal de movimentação, logo abaixo.
     if (path !== null) void navigate(path);
   };
 

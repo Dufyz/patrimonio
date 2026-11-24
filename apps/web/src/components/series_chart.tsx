@@ -112,7 +112,7 @@ export type SeriesChartProps = {
   readonly markerLegend?: string | undefined;
   readonly reference?: ChartReference | undefined;
   /**
-   * O primeiro lançamento da carteira. Antes dele não há história, e a faixa
+   * O primeira movimentação da carteira. Antes dele não há história, e a faixa
    * hachurada diz isso em vez de deixar uma linha reta no zero parecer dado.
    */
   readonly inception?: DateOnly | null | undefined;
@@ -236,7 +236,7 @@ export const SeriesChart = ({
   const baseline = y(Math.max(domain[0], Math.min(0, domain[1])));
 
   // Onde a história começa: o primeiro dia da série em ou depois do primeiro
-  // lançamento. Antes dele, a faixa hachurada.
+  // movimentação. Antes dele, a faixa hachurada.
   const inceptionIndex =
     inception === null || inception === undefined
       ? -1

@@ -92,7 +92,8 @@ export const Menu = ({
         ))}
         {destructive.length === 0 ? null : (
           <>
-            <DropdownMenuSeparator />
+            {/* A linha separa os destrutivos dos demais; sozinhos, não há o que separar. */}
+            {ordinary.length === 0 ? null : <DropdownMenuSeparator />}
             {destructive.map((item) => (
               <MenuEntry key={item.id} item={item} />
             ))}

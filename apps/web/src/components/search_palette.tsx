@@ -35,13 +35,13 @@ import { useDismiss } from './use_dismiss.js';
  * D-13 · A busca global (⌘K).
  *
  * Uma paleta que executa: o mesmo campo acha uma tela, uma carteira, um ativo e
- * um lançamento, e cada resultado já é uma ação — ir, abrir, lançar. Do começo
+ * uma movimentação, e cada resultado já é uma ação — ir, abrir, lançar. Do começo
  * ao fim sem o mouse: seta anda, Enter executa, Tab filtra por tipo, Esc fecha.
  *
  * Abrir não espera rede. O que a paleta mostra primeiro — recentes, telas e
  * ações — o navegador já tem, e é isso que a deixa abrir em menos de cem
  * milissegundos com a base cheia: o tamanho da base não entra na conta. Ativos
- * e lançamentos chegam da `api` depois, e entram na lista sem tirar de lugar o
+ * e movimentações chegam da `api` depois, e entram na lista sem tirar de lugar o
  * item que a pessoa já marcou.
  *
  * A paleta não conhece o roteador. Ela devolve o *destino* escolhido

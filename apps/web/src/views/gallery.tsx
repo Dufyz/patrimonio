@@ -818,7 +818,7 @@ export const Gallery = (): React.ReactElement => {
         open={confirming}
         title="Arquivar ativo"
         subject="o ativo CRA Agro 2031, com 10 unidades em Curto prazo"
-        consequence="O histórico de lançamentos continua; o ativo some das telas de posição."
+        consequence="O histórico de movimentações continua; o ativo some das telas de posição."
         confirmLabel="Arquivar"
         onConfirm={() => setConfirming(false)}
         onCancel={() => setConfirming(false)}

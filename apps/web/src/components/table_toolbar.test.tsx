@@ -29,7 +29,7 @@ const Harness = ({ onExport = () => {} }: { readonly onExport?: () => void }) =>
   const [hidden, setHidden] = useState<readonly string[]>([]);
   return (
     <TableToolbar
-      searchPlaceholder="Buscar lançamento"
+      searchPlaceholder="Buscar movimentação"
       search={search}
       onSearch={setSearch}
       counter="15 categorias"
@@ -55,7 +55,7 @@ describe('barra de ferramentas da tabela', () => {
   it('ordem fixa: busca, contador, Filtrar com F, Exibição e exportar', () => {
     wrap(<Harness />);
     const order = [
-      screen.getByRole('searchbox', { name: 'Buscar lançamento' }),
+      screen.getByRole('searchbox', { name: 'Buscar movimentação' }),
       screen.getByText('15 categorias'),
       screen.getByRole('button', { name: /^Filtrar/ }),
       screen.getByRole('button', { name: 'Exibição' }),
@@ -96,7 +96,7 @@ describe('barra de ferramentas da tabela', () => {
 
   it('a busca é controlada enquanto digita', async () => {
     wrap(<Harness />);
-    const box = screen.getByRole('searchbox', { name: 'Buscar lançamento' });
+    const box = screen.getByRole('searchbox', { name: 'Buscar movimentação' });
     await userEvent.type(box, 'luz');
     expect(box).toHaveValue('luz');
   });

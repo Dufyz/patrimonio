@@ -33,8 +33,10 @@ describe('estados de painel (CMP-08)', () => {
 
   it('o vazio traz a mensagem e, com filtro, Limpar filtros', async () => {
     const clear = vi.fn();
-    const { rerender } = render(<PanelEmpty message="Nenhum lançamento no período." />);
-    expect(screen.getByText('Nenhum lançamento no período.')).toBeTruthy();
+    const { rerender } = render(
+      <PanelEmpty message="Nenhuma movimentação no período." />,
+    );
+    expect(screen.getByText('Nenhuma movimentação no período.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Limpar filtros' })).toBeNull();
 
     rerender(<PanelEmpty message="Nenhum resultado." onClearFilters={clear} />);

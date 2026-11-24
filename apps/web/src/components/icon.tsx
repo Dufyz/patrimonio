@@ -142,14 +142,19 @@ const PATHS = {
     </>
   ),
   growth: <path d="M2 12l4-4 3 3 5-6 M10 5h4v4" />,
-  pencil: <path d="M10.5 2.5l3 3L6 13H3v-3z" />,
+  pencil: <path d="M10.5 2.5l3 3L6 13H3v-3z M9 4l3 3" />,
   copy: (
     <>
       <rect x="5" y="5" width="9" height="9" rx="1" />
       <path d="M11 5V2H2v9h3" />
     </>
   ),
-  trash: <path d="M2.5 4h11 M6 4V2.5h4V4 M4 4l.7 9.5h6.6L12 4" />,
+  trash: (
+    <path d="M2.5 4h11 M6 4V2.5h4V4 M4 4l.7 9.5h6.6L12 4 M6.5 6.5v4.5 M9.5 6.5v4.5" />
+  ),
+  pause: <path d="M5.5 3v10 M10.5 3v10" />,
+  play: <path d="M5 3l8 5-8 5z" />,
+  skip: <path d="M3 3l7 5-7 5z M13 3v10" />,
   undo: <path d="M5 3L2 6l3 3 M2 6h7.5a4 4 0 010 8H6" />,
   card: (
     <>

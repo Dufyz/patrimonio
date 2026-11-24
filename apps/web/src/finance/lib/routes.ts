@@ -18,10 +18,10 @@ export type FinanceScreen = (typeof FINANCE_SCREENS)[number];
 const withSearch = (path: string, search?: string): string =>
   search === undefined || search === '' ? path : `${path}?${search}`;
 
-/** NAV-01 · Telas planas, sem prefixo de área; a Visão geral é a raiz, no escopo Fluxo. */
+/** NAV-01 · Telas planas, sem prefixo de área; a Visão geral de Finanças é a raiz. */
 export const financeRoutes = {
-  home: (): string => '/?escopo=fluxo',
-  overview: (): string => '/?escopo=fluxo',
+  home: (): string => '/',
+  overview: (): string => '/',
   entries: (search?: string): string => withSearch('/lancamentos', search),
   accounts: (): string => '/contas',
   account: (id: string, search?: string): string =>

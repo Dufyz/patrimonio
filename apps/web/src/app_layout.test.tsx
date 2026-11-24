@@ -54,7 +54,11 @@ const open = async (path: string) => {
       </ShortcutProvider>
     </PreferencesProvider>,
   );
-  await screen.findByRole('button', { name: /Longo prazo/u });
+  await screen.findByRole('navigation');
+  // As carteiras só estão na barra na visão de Investimentos.
+  if (path.startsWith('/carteiras')) {
+    await screen.findByRole('button', { name: /Longo prazo/u });
+  }
   return user;
 };
 
@@ -87,7 +91,7 @@ describe('NAV-04 · trocar de carteira mantém a tela', () => {
 
     await user.click(within(nav()).getByRole('button', { name: /Todas as carteiras/u }));
 
-    await waitFor(() => expect(path()).toBe('/?escopo=investimentos'));
+    await waitFor(() => expect(path()).toBe('/carteiras/todas/visao-geral'));
     const titles = within(nav())
       .getAllByRole('button')
       .map((button) => button.getAttribute('title'));
@@ -106,13 +110,15 @@ describe('NAV-04 · trocar de carteira mantém a tela', () => {
     expect(titles).toContain('Projeção');
   });
 
-  it('a barra não lista Visão geral nem Extrato dentro do grupo de carteiras', async () => {
+  it('a barra mostra só a visão aberta: Investimentos tem a Visão geral e as Movimentações', async () => {
     await open('/carteiras/longo-prazo/posicoes');
 
     const titles = within(nav())
       .getAllByRole('button')
       .map((button) => button.getAttribute('title'));
     expect(titles.filter((title) => title === 'Visão geral')).toHaveLength(1);
+    expect(titles).toContain('Movimentações');
+    expect(titles).not.toContain('Contas');
     expect(titles).not.toContain('Extrato');
   });
 
@@ -126,9 +132,9 @@ describe('NAV-04 · trocar de carteira mantém a tela', () => {
   });
 
   it('a Visão geral de Investimentos destaca a carteira e a Visão geral', async () => {
-    await open('/?escopo=investimentos&carteira=longo-prazo');
+    await open('/carteiras/longo-prazo/visao-geral');
 
-    expect(current()).toEqual(['Visão geral', 'Longo prazo']);
+    expect([...current()].sort()).toEqual(['Longo prazo', 'Visão geral']);
   });
 
   it('numa tela de fluxo nenhuma carteira fica destacada', async () => {
@@ -137,12 +143,19 @@ describe('NAV-04 · trocar de carteira mantém a tela', () => {
     expect(current()).toEqual(['Cartões']);
   });
 
-  it('numa tela de fluxo, clicar numa carteira abre a Visão geral de Investimentos dela', async () => {
+  it('o seletor da barra troca de visão: de Finanças para Investimentos e de volta', async () => {
     const user = await open('/contas');
+    expect(within(nav()).queryByRole('button', { name: /Reserva/u })).toBeNull();
 
-    await user.click(within(nav()).getByRole('button', { name: /Reserva/u }));
+    await user.click(within(nav()).getByRole('button', { name: 'Investimentos' }));
+    await waitFor(() => expect(path()).toBe('/carteiras/todas/visao-geral'));
+    expect(
+      await within(nav()).findByRole('button', { name: /Reserva/u }),
+    ).toBeInTheDocument();
+    expect(within(nav()).queryByRole('button', { name: 'Contas' })).toBeNull();
 
-    await waitFor(() => expect(path()).toBe('/?escopo=investimentos&carteira=reserva'));
+    await user.click(within(nav()).getByRole('button', { name: 'Finanças' }));
+    await waitFor(() => expect(path()).toBe('/'));
   });
 
   it('Configurações é global e destaca só ela', async () => {
@@ -230,10 +243,10 @@ describe('NAV-02 e NAV-11 · busca e atalhos', () => {
     await waitFor(() => expect(path()).toBe('/carteiras/todas/posicoes'));
   });
 
-  it('acha lançamentos de Finanças e abre a tela deles', async () => {
+  it('acha movimentações de Finanças e abre a tela deles', async () => {
     const description = store.get().entries.find((entry) => entry.historical !== true)
       ?.description as string;
-    const user = await open('/?escopo=investimentos');
+    const user = await open('/carteiras/todas/visao-geral');
 
     await user.keyboard('{Meta>}k{/Meta}');
     await user.type(

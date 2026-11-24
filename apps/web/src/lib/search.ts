@@ -25,13 +25,13 @@ import type { Storageish } from './preferences.js';
  * A paleta junta duas fontes com velocidades diferentes. **Tela, carteira e
  * ação** o navegador já tem, e por isso aparecem na hora, sem pedido nenhum:
  * é o que faz a paleta abrir em menos de cem milissegundos com a base cheia —
- * o tamanho da base não entra na conta de abrir. **Ativo e lançamento** moram
+ * o tamanho da base não entra na conta de abrir. **Ativo e movimentação** moram
  * no banco e chegam depois, da `api`, já na ordem certa dentro de cada grupo.
  *
  * Tudo aqui é função pura, de propósito: "qual grupo vem primeiro" e "qual item
  * fica marcado" são as decisões em que a busca erra, e função pura se testa
  * sem montar tela. Nenhuma função soma dinheiro nem refaz a ordem que a `api`
- * deu a ativos e lançamentos.
+ * deu a ativos e movimentações.
  */
 
 export const SEARCH_DEBOUNCE_MS = 90;
@@ -52,7 +52,6 @@ export type SearchGroupId =
   | 'instruments'
   | 'transactions'
   | 'screens'
-  | 'screens_geral'
   | 'screens_investimentos'
   | 'screens_financas'
   | 'finance'
@@ -66,9 +65,8 @@ const CANONICAL_ORDER: readonly SearchGroupId[] = [
   'asset_actions',
   'instruments',
   'transactions',
-  'screens_geral',
-  'screens_investimentos',
   'screens_financas',
+  'screens_investimentos',
   'screens',
   'finance',
   'actions',
@@ -76,9 +74,8 @@ const CANONICAL_ORDER: readonly SearchGroupId[] = [
 
 /** As telas se separam por módulo, na ordem da barra lateral. */
 export const SCREEN_GROUPS = [
-  'screens_geral',
-  'screens_investimentos',
   'screens_financas',
+  'screens_investimentos',
   'screens',
 ] as const satisfies readonly SearchGroupId[];
 
@@ -94,7 +91,6 @@ export const GROUP_TITLES: Readonly<Record<SearchGroupId, string>> = {
   instruments: 'Papéis do mercado',
   transactions: 'Movimentações',
   screens: 'Ir para',
-  screens_geral: 'Telas · Geral',
   screens_investimentos: 'Telas · Investimentos',
   screens_financas: 'Telas · Finanças',
   finance: 'Finanças',
@@ -134,7 +130,7 @@ export type SearchTarget =
   | {
       readonly kind: 'transaction';
       readonly transactionId: string;
-      /** O que o extrato filtra para mostrar este lançamento no meio dos outros. */
+      /** O que o extrato filtra para mostrar esta movimentação no meio dos outros. */
       readonly search: string | null;
     }
   | {
@@ -193,11 +189,10 @@ export type SearchScreen = {
   /** O endereço, para telas que não são do escopo de Investimentos. */
   readonly path?: string;
   /** O módulo da tela: a lista "Ir para" se separa por ele. */
-  readonly module?: 'geral' | 'investimentos' | 'financas';
+  readonly module?: 'investimentos' | 'financas';
 };
 
 const SCREEN_GROUP_OF = {
-  geral: 'screens_geral',
   investimentos: 'screens_investimentos',
   financas: 'screens_financas',
 } as const;
@@ -323,7 +318,7 @@ export const localItems = (input: {
 ];
 
 /* -------------------------------------------------------------------------- */
-/* Itens do banco: ativos e lançamentos                                       */
+/* Itens do banco: ativos e movimentações                                       */
 
 /** "500 em Longo prazo", "100 em Longo prazo, Reserva", "100 em 3 carteiras". */
 export const holdingLabel = (asset: SearchAsset): string => {
@@ -825,9 +820,9 @@ export type TargetContext = {
  * lugar nenhum — uma ação cuja tela ainda não existe.
  *
  * Trocar de carteira mantém a tela, como na barra lateral: quem troca está
- * comparando, não recomeçando. Abrir um lançamento leva ao extrato inteiro
+ * comparando, não recomeçando. Abrir uma movimentação leva ao extrato inteiro
  * filtrado pelo ativo dele, e não aos últimos três meses, pelo mesmo caminho do
- * "Ver lançamentos" da página do ativo.
+ * "Ver movimentações" da página do ativo.
  */
 export const targetPath = (
   target: SearchTarget,

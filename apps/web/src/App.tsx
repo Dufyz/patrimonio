@@ -4,7 +4,7 @@ import { CardsScreen } from './views/cards/cards_screen.js';
 import { AccountsScreen } from './views/accounts/accounts_screen.js';
 import { AccountStatementScreen } from './views/accounts/statement_screen.js';
 import { LedgerScreen } from './views/ledger/ledger_screen.js';
-import { lazy, Suspense, useMemo } from 'react';
+import { Suspense, useMemo } from 'react';
 import {
   Link,
   Navigate,
@@ -22,9 +22,8 @@ import { SkeletonRegion, SkeletonTable } from './components/skeleton.js';
 import { WelcomeScreen } from './views/welcome.js';
 import { ShortcutProvider, useShortcuts } from './components/shortcuts.js';
 import { routableScreens, screensForScope } from './lib/investment_screens.js';
-import { homePath, homeScopeSearch, readDisplay } from './lib/display_preferences.js';
-import { placeForPath, routes } from './lib/routes.js';
-import { financeRoutes } from './finance/lib/routes.js';
+import { homePath, readDisplay } from './lib/display_preferences.js';
+import { routes } from './lib/routes.js';
 import { ALL_SCOPE, portfolioIdForScope, scopeForPortfolioId } from './lib/scope.js';
 import { FinanceLoading } from './finance/components/states.js';
 import {
@@ -36,6 +35,7 @@ import { OverviewSkeleton } from './finance/components/screen_skeletons.js';
 import { AssetScreen } from './views/asset.js';
 import { Gallery } from './views/gallery.js';
 import { OverviewScreen } from './views/overview.js';
+import { MovementsScreen } from './views/movements/movements_screen.js';
 import { GoalsScreen } from './views/goals.js';
 import { GoalsOverviewScreen } from './views/goals_overview.js';
 import { PositionsScreen } from './views/positions.js';
@@ -47,10 +47,11 @@ import { StrategyScreen } from './views/strategy.js';
 /**
  * NAV-01 · As rotas do app, sem prefixo de área.
  *
- * `/` é a Visão geral (com `escopo` e `carteira` na consulta), as telas de fluxo
- * são planas (`/lancamentos`, `/contas`…), as de carteira moram em
- * `/carteiras/<escopo>/<tela>` e `/configuracoes` fecha a lista, tudo dentro da
- * casca única (`AppLayout`). A galeria do design system continua em `/galeria`,
+ * `/` é a Visão geral de Finanças, as telas de Finanças são planas
+ * (`/lancamentos`, `/contas`…), as de Investimentos moram em
+ * `/carteiras/<escopo>/<tela>` (a Visão geral de Investimentos é
+ * `/carteiras/<escopo>/visao-geral`) e `/configuracoes` fecha a lista, tudo
+ * dentro da casca única (`AppLayout`). A galeria do design system continua em `/galeria`,
  * fora dela.
  *
  * O escopo e a tela vivem na URL, não em estado. Trocar de carteira mantém a
@@ -67,17 +68,11 @@ export const App = (): React.ReactElement => (
   </BrowserRouter>
 );
 
-const GeralScreen = lazy(() =>
-  import('./views/geral/geral_screen.js').then((module) => ({
-    default: module.GeralScreen,
-  })),
-);
-
 const Workspace = (): React.ReactElement => (
   <Routes>
     <Route path="/galeria" element={<Gallery />} />
     <Route element={<AppLayout />}>
-      {/* Visão geral e as telas de fluxo leem os mesmos dados de Finanças: um provedor só. */}
+      {/* A Visão geral e as telas de Finanças leem os mesmos dados de Finanças: um provedor só. */}
       <Route
         element={
           <Suspense fallback={<FinanceLoading />}>
@@ -99,7 +94,7 @@ const Workspace = (): React.ReactElement => (
         element={<Navigate to={routes.portfolio(ALL_SCOPE)} replace />}
       />
       {/* Configurações vale para o app inteiro. */}
-      {/* As telas de Lançamentos, Contas e Cartões leem o livro do servidor. */}
+      {/* As telas de Movimentações, Contas e Cartões leem o livro do servidor. */}
       <Route path="/lancamentos" element={<LedgerScreen />} />
       <Route path="/livro" element={<Navigate to="/lancamentos" replace />} />
       <Route path="/cartoes" element={<CardsScreen />} />
@@ -124,14 +119,14 @@ const NotFound = (): React.ReactElement => (
       to={routes.home()}
       className="mt-4 inline-flex h-control cursor-pointer items-center rounded-control border border-line px-3 text-[0.8125rem] hover:bg-panel-2"
     >
-      Ir para a Visão geral
+      Ir para a Visão geral de Finanças
     </Link>
   </div>
 );
 
 /**
- * CFG-02 · Uma vez por sessão, quem abre a raiz sem escolher escopo cai na tela
- * inicial e no escopo que escolheu em Exibição. Depois disso `/` é só `/`:
+ * CFG-02 · Uma vez por sessão, quem abre a raiz cai na tela inicial que
+ * escolheu em Exibição. Depois disso `/` é só `/`:
  * voltar à Visão geral pelo menu não é jogado de novo para outra tela.
  */
 const startRedirect = (search: string): string | null => {
@@ -143,49 +138,26 @@ const startRedirect = (search: string): string | null => {
   }
   if (search !== '') return null;
   const display = readDisplay();
-  if (display.homeScreen !== 'visao-geral') return homePath(display.homeScreen);
-  const scoped = homeScopeSearch(display.homeScope);
-  return scoped === '' ? null : `/${scoped}`;
+  return display.homeScreen === 'visao-geral' ? null : homePath(display.homeScreen);
 };
 
-/**
- * NAV-01 · A Visão geral. O escopo da consulta escolhe o painel: `tudo` é o
- * resumo dos dois lados, `fluxo` o de Finanças e `investimentos` o das carteiras.
- */
+/** NAV-01 · A Visão geral de Finanças (ou a tela inicial escolhida em Exibição). */
 const Home = (): React.ReactElement => {
   const { search } = useLocation();
   const redirect = startRedirect(search);
   if (redirect !== null) return <Navigate to={redirect} replace />;
-  const place = placeForPath('/', search);
-  if (place.kind !== 'home' || place.scope === 'tudo') {
-    return (
-      <Suspense fallback={<OverviewSkeleton />}>
-        <GeralScreen />
-      </Suspense>
-    );
-  }
-  if (place.scope === 'fluxo') {
-    return (
-      <Suspense fallback={<OverviewSkeleton />}>
-        <FinanceOverview />
-      </Suspense>
-    );
-  }
-  return <Workbench home />;
+  return (
+    <Suspense fallback={<OverviewSkeleton />}>
+      <FinanceOverview />
+    </Suspense>
+  );
 };
 
-const Workbench = ({ home = false }: { readonly home?: boolean }): React.ReactElement => {
+const Workbench = (): React.ReactElement => {
   const params = useParams();
-  const { search } = useLocation();
-  const homePlace = placeForPath('/', search);
-  // Na raiz, o escopo é a `carteira` da consulta e a tela é a Visão geral.
-  const scope = home
-    ? homePlace.kind === 'home'
-      ? homePlace.portfolio
-      : ALL_SCOPE
-    : (params['scope'] ?? ALL_SCOPE);
-  const screen = home ? 'visao-geral' : (params['screen'] ?? 'posicoes');
-  const asset = home ? undefined : params['asset'];
+  const scope = params['scope'] ?? ALL_SCOPE;
+  const screen = params['screen'] ?? 'visao-geral';
+  const asset = params['asset'];
   const navigate = useNavigate();
 
   const { portfolios, slugs, loaded, failed, reload, values } = usePortfolios();
@@ -223,11 +195,14 @@ const Workbench = ({ home = false }: { readonly home?: boolean }): React.ReactEl
   useShortcuts(shortcuts);
 
   /**
-   * "Ver lançamentos" de um ativo abre o extrato todo, e não os últimos três
-   * meses: quem pergunta pelos lançamentos de um ativo quer o histórico dele.
+   * "Ver movimentações" de um ativo abre o livro de Investimentos todo, e não
+   * os últimos três meses: quem pergunta pelas movimentações de um ativo quer o
+   * histórico dele.
    */
   const openStatement = (search: string): void => {
-    void navigate(financeRoutes.entries(new URLSearchParams({ q: search }).toString()));
+    void navigate(
+      `${routes.portfolio(scope, 'movimentacoes')}?${new URLSearchParams({ q: search }).toString()}`,
+    );
   };
 
   /**
@@ -288,7 +263,7 @@ const Workbench = ({ home = false }: { readonly home?: boolean }): React.ReactEl
     return <WelcomeScreen onOpenSettings={() => navigate(routes.settings())} />;
   }
   if (!allPortfolios && portfolioId === null) {
-    return <Navigate to={routes.home('investimentos', ALL_SCOPE)} replace />;
+    return <Navigate to={routes.investments(ALL_SCOPE)} replace />;
   }
   if (allPortfolios && asset !== undefined) {
     return <Navigate to={routes.portfolio(ALL_SCOPE, 'posicoes')} replace />;
@@ -296,7 +271,7 @@ const Workbench = ({ home = false }: { readonly home?: boolean }): React.ReactEl
   // Tela desconhecida, ou que não existe neste escopo (Estratégia em Todas): a
   // Visão geral do escopo (NAV-04).
   if (asset === undefined && !screens.some((item) => item.id === screen)) {
-    return <Navigate to={routes.home('investimentos', scope)} replace />;
+    return <Navigate to={routes.investments(scope)} replace />;
   }
 
   return (
@@ -320,7 +295,7 @@ const Workbench = ({ home = false }: { readonly home?: boolean }): React.ReactEl
           onOpenScreen={(path) => navigate(routes.portfolio(scope, path))}
           onOpenPortfolio={(id) => {
             const target = scopeForPortfolioId(id, slugs);
-            if (target !== null) navigate(routes.home('investimentos', target));
+            if (target !== null) navigate(routes.investments(target));
           }}
         />
       ) : current?.id === 'posicoes' ? (
@@ -330,15 +305,11 @@ const Workbench = ({ home = false }: { readonly home?: boolean }): React.ReactEl
           onOpenAsset={openAssetIn}
           onOpenStatement={openStatement}
         />
-      ) : screen === 'movimentacoes' ? (
-        // LAN-21 · O endereço antigo vira o livro único, com o recorte que dá.
-        <Navigate
-          replace
-          to={financeRoutes.entries(
-            portfolioId === null
-              ? ''
-              : new URLSearchParams({ carteira: portfolioId }).toString(),
-          )}
+      ) : current?.id === 'movimentacoes' ? (
+        <MovementsScreen
+          portfolioId={portfolioId}
+          scopeLabel={scopeLabel}
+          onOpenAsset={openAssetIn}
         />
       ) : current?.id === 'estrategia' ? (
         portfolioId === null ? null : (

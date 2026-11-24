@@ -11,7 +11,7 @@ import { browserStorage, readRaw, writeRaw } from '../lib/preferences.js';
  *
  * Uma só barra lateral, sem seletor de áreas. De cima para baixo: o nome
  * "Patrimônio" (só texto) e o botão de recolher; a busca; Visão geral e
- * Lançamentos; Contas e cartões; Carteiras (o seletor e as telas do escopo);
+ * Movimentações; Contas e cartões; Carteiras (o seletor e as telas do escopo);
  * Cadastros (recorrentes e categorias); e Configurações no pé.
  *
  * A tela, a carteira e o período vivem na URL, e não em estado: voltar, avançar e
@@ -46,8 +46,19 @@ export type NavGroup = {
   readonly portfolios?: readonly PortfolioEntry[];
 };
 
+/** Uma visão do app (Finanças, Investimentos): o seletor do topo da barra troca entre elas. */
+export type NavArea = {
+  readonly id: string;
+  readonly label: string;
+  readonly path: string;
+};
+
 export type AppShellProps = {
   readonly groups: readonly NavGroup[];
+  /** As visões do seletor; sem elas a barra lista todos os grupos. */
+  readonly areas?: readonly NavArea[] | undefined;
+  /** A visão aberta: o id do grupo que a barra mostra. */
+  readonly area?: string | undefined;
   /** O item destacado: um só, e o das telas de detalhe é o da tela de origem. */
   readonly activeId: string | null;
   /** A carteira destacada no seletor (`todas` ou o identificador), quando há. */
@@ -69,7 +80,7 @@ export const DRAWER_BELOW = 1000;
 /** Entre isto e a gaveta, a barra lateral mostra só ícones. */
 export const ICONS_BELOW = 1240;
 
-/** Abaixo disto o app é só consulta: os botões de lançamento somem (NAV-05). */
+/** Abaixo disto o app é só consulta: os botões de movimentação somem (NAV-05). */
 export const READ_ONLY_BELOW = 640;
 
 const COLLAPSED_KEY = 'patrimonio:sidebar-collapsed';
@@ -81,6 +92,8 @@ const writeCollapsed = (value: boolean): void =>
 
 export const AppShell = ({
   groups,
+  areas,
+  area,
   activeId,
   activePortfolio,
   title,
@@ -158,6 +171,8 @@ export const AppShell = ({
   const sidebar = (
     <Sidebar
       groups={groups}
+      areas={areas}
+      area={area}
       activeId={activeId}
       activePortfolio={activePortfolio}
       settingsPath={settingsPath}
@@ -316,7 +331,9 @@ const NavButton = ({
 );
 
 const Sidebar = ({
-  groups,
+  groups: allGroups,
+  areas,
+  area,
   activeId,
   activePortfolio,
   settingsPath,
@@ -327,6 +344,8 @@ const Sidebar = ({
   onToggleCollapsed,
 }: {
   readonly groups: readonly NavGroup[];
+  readonly areas?: readonly NavArea[] | undefined;
+  readonly area?: string | undefined;
   readonly activeId: string | null;
   readonly activePortfolio: string | null;
   readonly settingsPath: string;
@@ -337,6 +356,9 @@ const Sidebar = ({
   readonly onToggleCollapsed?: (() => void) | undefined;
 }): React.ReactElement => {
   const settingsActive = activeId === 'configuracoes';
+  // Com seletor, a barra mostra só a visão aberta; o título do grupo vira o seletor.
+  const selecting = areas !== undefined && area !== undefined;
+  const groups = selecting ? allGroups.filter((group) => group.id === area) : allGroups;
 
   return (
     <div
@@ -400,6 +422,36 @@ const Sidebar = ({
         </button>
       )}
 
+      {selecting ? (
+        <div
+          role="group"
+          aria-label="Visão"
+          className={`mb-2 flex gap-0.5 rounded-control bg-panel-2 p-0.5 ${
+            iconsOnly ? 'flex-col' : ''
+          }`}
+        >
+          {areas.map((item) => {
+            const current = item.id === area;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                aria-pressed={current}
+                title={item.label}
+                className={`h-7 min-w-0 flex-1 cursor-pointer rounded-[6px] px-2 text-[0.78125rem] outline-none focus-visible:ring-2 focus-visible:ring-focus/40 ${
+                  current
+                    ? 'bg-panel font-semibold text-ink shadow-sm'
+                    : 'text-ink-3 hover:text-ink'
+                }`}
+                onClick={() => (current ? undefined : onGo(item.path))}
+              >
+                {iconsOnly ? item.label.slice(0, 1) : item.label}
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
+
       {/* Só esta região rola: a busca e Configurações ficam onde estão. */}
       <div
         className={`flex min-h-0 flex-1 flex-col overflow-y-auto ${
@@ -412,7 +464,7 @@ const Sidebar = ({
             aria-label={group.title ?? 'Principal'}
             className={iconsOnly ? 'flex flex-col items-center' : ''}
           >
-            {group.title === null ? null : iconsOnly ? (
+            {group.title === null || selecting ? null : iconsOnly ? (
               <Divider />
             ) : (
               <GroupTitle first={index === 0}>{group.title}</GroupTitle>

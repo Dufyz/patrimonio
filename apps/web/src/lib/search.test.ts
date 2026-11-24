@@ -36,7 +36,7 @@ import type { SearchActionId, SearchServerState } from './search.js';
 const SCREENS = [
   { id: 'visao', label: 'Visão geral', glyph: '▦', shortcut: 'G V' },
   { id: 'posicoes', label: 'Posições', glyph: '≡', shortcut: 'G P' },
-  { id: 'movimentacoes', label: 'Lançamentos', glyph: '⇄', shortcut: 'G M' },
+  { id: 'movimentacoes', label: 'Movimentações', glyph: '⇄', shortcut: 'G M' },
 ];
 const PORTFOLIOS = [{ id: 'longo', label: 'Longo prazo' }];
 
@@ -179,11 +179,11 @@ describe('itens locais', () => {
     expect(screens.map((item) => [item.label, item.shortcut])).toEqual([
       ['Visão geral', 'G V'],
       ['Posições', 'G P'],
-      ['Lançamentos', 'G M'],
+      ['Movimentações', 'G M'],
     ]);
   });
 
-  it('mostra "Novo lançamento" desativado até a tela existir, e ativo depois', () => {
+  it('mostra "Nova movimentação" desativado até a tela existir, e ativo depois', () => {
     const pending = local().find((item) => item.id === 'action:new_transaction');
     const done = local(all).find((item) => item.id === 'action:new_transaction');
 
@@ -414,8 +414,8 @@ describe('rótulos', () => {
     ).toBe('600 em 3 carteiras');
   });
 
-  it('diz o tipo, a quantidade e o ativo do lançamento', () => {
-    expect(transactionLabel(compra)).toBe('Compra 100 ITUB4');
+  it('diz o tipo, a quantidade e o ativo da movimentação', () => {
+    expect(transactionLabel(compra)).toBe('Aporte 100 ITUB4');
     expect(transactionLabel(jcp)).toBe('JCP ITUB4');
   });
 
@@ -468,7 +468,7 @@ describe('renda fixa', () => {
     expect(item?.detail).toBe('Itaú Unibanco PN · 500 em Longo prazo');
   });
 
-  it('escreve o lançamento de renda fixa com o nome do título', () => {
+  it('escreve a movimentação de renda fixa com o nome do título', () => {
     expect(
       transactionLabel({
         ...compra,
@@ -477,7 +477,7 @@ describe('renda fixa', () => {
         b3_type: null,
         quantity: '1.00000000',
       }),
-    ).toBe('Compra 1 CDB Banco C 2028');
+    ).toBe('Aporte 1 CDB Banco C 2028');
   });
 });
 
@@ -554,7 +554,7 @@ describe('destinos', () => {
 
   it('vai para a tela dentro do escopo de agora', () => {
     expect(targetPath({ kind: 'screen', screen: 'visao' }, context)).toBe(
-      '/?escopo=investimentos&carteira=longo-prazo',
+      '/carteiras/longo-prazo/visao-geral',
     );
   });
 
@@ -574,7 +574,7 @@ describe('destinos', () => {
     );
   });
 
-  it('abre o lançamento em Lançamentos filtrado pelo ativo', () => {
+  it('abre a movimentação em Movimentações filtrado pelo ativo', () => {
     expect(
       targetPath({ kind: 'transaction', transactionId: 't', search: 'ITUB4' }, context),
     ).toBe('/lancamentos?q=ITUB4');
@@ -586,7 +586,7 @@ describe('destinos', () => {
     ).toBe('/lancamentos?q=A%26B+C');
   });
 
-  it('abre Lançamentos sem filtro quando o lançamento não tem ativo', () => {
+  it('abre Movimentações sem filtro quando a movimentação não tem ativo', () => {
     expect(
       targetPath({ kind: 'transaction', transactionId: 't', search: null }, context),
     ).toBe('/lancamentos');
@@ -674,7 +674,7 @@ describe('papéis do mercado', () => {
     expect(failed.notice).toBe(LOOKUP_UNAVAILABLE_NOTICE);
   });
 
-  it('não leva a lugar nenhum enquanto o lançamento a partir dele não existe', () => {
+  it('não leva a lugar nenhum enquanto a movimentação a partir dele não existe', () => {
     expect(
       targetPath(
         { kind: 'instrument', ticker: 'BOVA11', name: 'X', b3_type: 'etf' },

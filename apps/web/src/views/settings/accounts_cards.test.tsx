@@ -16,7 +16,6 @@ const account = (id: string, name: string, over: Record<string, unknown> = {}) =
     role: 'Papel',
     opening_amount: '100.00',
     opening_date: '2026-01-01',
-    in_wealth: true,
     archived: false,
     ...over,
   },
@@ -38,7 +37,7 @@ const stub = (): void => {
         return json({
           accounts: [
             account('a1', 'Nubank Conta'),
-            account('a2', 'Antiga', { archived: true, in_wealth: false }),
+            account('a2', 'Antiga', { archived: true }),
           ],
           total_balance: '0.00',
           projected_total: '0.00',
@@ -88,7 +87,7 @@ describe('Configurações · Contas e cartões (CFG-03)', () => {
     expect(within(linha).getByText('1234')).toBeTruthy();
   });
 
-  it('alternar "no patrimônio" e arquivar gravam no servidor', async () => {
+  it('arquivar grava no servidor', async () => {
     stub();
     render(
       <PreferencesProvider storage={null}>
@@ -97,14 +96,8 @@ describe('Configurações · Contas e cartões (CFG-03)', () => {
     );
     const user = userEvent.setup();
     await user.click(
-      await screen.findByRole('switch', { name: 'No patrimônio: Nubank Conta' }),
+      await screen.findByRole('button', { name: 'Arquivar Nubank Conta' }),
     );
-    await waitFor(() =>
-      expect(
-        calls.some((c) => c.method === 'PUT' && c.url.endsWith('/finance/accounts/a1')),
-      ).toBe(true),
-    );
-    await user.click(screen.getByRole('button', { name: 'Arquivar Nubank Conta' }));
     await waitFor(() =>
       expect(
         calls.some(

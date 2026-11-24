@@ -30,7 +30,6 @@ const account = {
     type: 'corrente',
     institution: 'Banco',
     role: 'Papel',
-    in_wealth: true,
     archived: false,
   },
   balance: '1022.86',
@@ -66,7 +65,6 @@ const book = {
       unit_price: null,
       fees: null,
       entry: null,
-      event_id: null,
     },
   ],
   next_cursor: null,
@@ -103,7 +101,7 @@ describe('QUA-03 · axe nas telas', () => {
   });
 
   it.each(['light', 'dark'])(
-    'Lançamentos não tem violação AA (tema %s)',
+    'Movimentações não tem violação AA (tema %s)',
     async (theme) => {
       document.documentElement.dataset['theme'] = theme;
       vi.stubGlobal(

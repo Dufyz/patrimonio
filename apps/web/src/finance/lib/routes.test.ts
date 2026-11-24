@@ -4,7 +4,7 @@ import { financeRoutes, screenForPath } from './routes.js';
 
 describe('rotas de Finanças', () => {
   it('monta os caminhos das telas', () => {
-    expect(financeRoutes.overview()).toBe('/?escopo=fluxo');
+    expect(financeRoutes.overview()).toBe('/');
     expect(financeRoutes.account('itau')).toBe('/contas/itau');
     expect(financeRoutes.card('nubank-mc', '2026-11')).toBe(
       '/cartoes/nubank-mc/faturas/2026-11',

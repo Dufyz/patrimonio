@@ -22,11 +22,11 @@ import { Callout, Field, Select } from '../entry/fields.js';
 import { FormShell } from '../entry/form_shell.js';
 
 /**
- * Importar planilha (O-04): CSV de compras e vendas, ou o JSON da exportação, → lançamentos.
+ * Importar planilha (O-04): CSV de compras e vendas, ou o JSON da exportação, → movimentações.
  *
  * O arquivo é lido no navegador, as colunas são reconhecidas pelo cabeçalho e
  * corrigíveis, e a prévia mostra o que entra e o que será ignorado antes de
- * qualquer gravação. Cada linha vira um lançamento comum, gravado pela mesma
+ * qualquer gravação. Cada linha vira uma movimentação comum, gravado pela mesma
  * rota do formulário — então valida igual, calcula igual e entra na fila de
  * recálculo igual. Em ordem de data, para a venda nunca chegar antes da compra.
  *

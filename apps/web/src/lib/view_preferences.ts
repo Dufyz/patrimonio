@@ -5,14 +5,14 @@ import type { Storageish } from './preferences.js';
  * CMP-13 · O que o app lembra, por aparelho.
  *
  * Persistem: tema, barra recolhida, mascaramento, colunas visíveis por tela, o
- * último agrupamento de Lançamentos e de Posições e a última tela por escopo.
+ * último agrupamento de Movimentações e de Posições e a última tela por escopo.
  * **Não persistem**: período e filtros — ao abrir, o período é o padrão de
  * Configurações e os filtros estão limpos. `assertNotPersistable` existe para
  * que ninguém grave uma dessas duas coisas por engano.
  *
  * Armazenamento indisponível devolve sempre o padrão: o app funciona.
  */
-export const GROUPING_SCREENS = ['lancamentos', 'posicoes'] as const;
+export const GROUPING_SCREENS = ['lancamentos', 'movimentacoes', 'posicoes'] as const;
 export type GroupingScreen = (typeof GROUPING_SCREENS)[number];
 
 const groupingKey = (screen: GroupingScreen): string => `patrimonio.grouping.${screen}`;

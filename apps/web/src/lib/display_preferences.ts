@@ -6,22 +6,21 @@ import type { DateRange } from '../finance/lib/period.js';
 
 /**
  * CFG-02 · O que a pessoa escolhe para o app abrir do jeito dela: tela inicial,
- * escopo e período padrão, formato de data e primeiro dia da semana. Cada
+ * e período padrão, formato de data e primeiro dia da semana. Cada
  * escolha vale já e persiste por dispositivo (CMP-13); armazenamento
  * indisponível devolve o padrão, e o app funciona.
  */
 export const HOME_SCREENS = [
-  { value: 'visao-geral', label: 'Visão geral', path: '/' },
+  { value: 'visao-geral', label: 'Visão geral de Finanças', path: '/' },
+  {
+    value: 'investimentos',
+    label: 'Visão geral de Investimentos',
+    path: '/carteiras/todas/visao-geral',
+  },
   { value: 'lancamentos', label: 'Movimentações', path: '/lancamentos' },
   { value: 'contas', label: 'Contas', path: '/contas' },
   { value: 'cartoes', label: 'Cartões', path: '/cartoes' },
   { value: 'posicoes', label: 'Posições', path: '/carteiras/todas/posicoes' },
-] as const;
-
-export const HOME_SCOPES = [
-  { value: 'tudo', label: 'Tudo' },
-  { value: 'fluxo', label: 'Fluxo' },
-  { value: 'investimentos', label: 'Investimentos' },
 ] as const;
 
 export const DEFAULT_PERIODS = [
@@ -42,14 +41,12 @@ export const WEEK_STARTS = [
 ] as const;
 
 export type HomeScreen = (typeof HOME_SCREENS)[number]['value'];
-export type HomeScope = (typeof HOME_SCOPES)[number]['value'];
 export type DefaultPeriod = (typeof DEFAULT_PERIODS)[number]['value'];
 export type DateFormat = (typeof DATE_FORMATS)[number]['value'];
 export type WeekStart = (typeof WEEK_STARTS)[number]['value'];
 
 export type DisplayPreferences = {
   readonly homeScreen: HomeScreen;
-  readonly homeScope: HomeScope;
   readonly defaultPeriod: DefaultPeriod;
   readonly dateFormat: DateFormat;
   readonly weekStart: WeekStart;
@@ -57,7 +54,6 @@ export type DisplayPreferences = {
 
 export const DISPLAY_DEFAULTS: DisplayPreferences = {
   homeScreen: 'visao-geral',
-  homeScope: 'tudo',
   defaultPeriod: 'mes-corrente',
   dateFormat: 'br',
   weekStart: 'domingo',
@@ -75,12 +71,6 @@ export const readDisplay = (
     key('homeScreen'),
     values(HOME_SCREENS),
     DISPLAY_DEFAULTS.homeScreen,
-  ),
-  homeScope: readEnum(
-    storage,
-    key('homeScope'),
-    values(HOME_SCOPES),
-    DISPLAY_DEFAULTS.homeScope,
   ),
   defaultPeriod: readEnum(
     storage,
@@ -125,14 +115,6 @@ export const defaultRange = (period: DefaultPeriod, today: IsoDate): DateRange =
 /** O caminho em que `/` abre, dada a tela inicial escolhida. */
 export const homePath = (screen: HomeScreen): string =>
   HOME_SCREENS.find((item) => item.value === screen)?.path ?? '/';
-
-/** A URL da Visão geral no escopo padrão (NAV-01 lê o escopo da consulta). */
-export const homeScopeSearch = (scope: HomeScope): string =>
-  scope === 'fluxo'
-    ? '?escopo=fluxo'
-    : scope === 'investimentos'
-      ? '?escopo=investimentos'
-      : '';
 
 /** `2026-10-05` → `05/10/2026` ou, no formato ISO, ele mesmo. */
 export const formatFullDate = (

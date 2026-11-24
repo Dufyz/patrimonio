@@ -18,7 +18,7 @@ describe('tela de quem não tem carteira', () => {
 
     expect(
       screen.getByRole('heading', {
-        name: 'Seu patrimônio aparece aqui depois do primeiro lançamento',
+        name: 'Seu patrimônio aparece aqui depois do primeiro movimentação',
       }),
     ).toBeInTheDocument();
     expect(

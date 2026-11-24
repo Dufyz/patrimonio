@@ -81,7 +81,7 @@ export const Label = ({
 /**
  * A etiqueta de atalho da prancha 03: mono 10,5 em peso 500, só contorno — sem
  * preenchimento — e raio 4. Dentro de botão cheio ela herda a cor do texto, com
- * 70% de opacidade, que é como a prancha desenha o `N` do botão Lançamento.
+ * 70% de opacidade, que é como a prancha desenha o `N` do botão Movimentação.
  */
 export const Kbd = ({
   children,

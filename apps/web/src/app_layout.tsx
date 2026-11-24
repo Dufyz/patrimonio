@@ -23,10 +23,11 @@ import { useResource } from './lib/use_resource.js';
 /**
  * NAV-02 · A casca única, ligada à URL.
  *
- * Decide, para cada item da barra lateral, o caminho de destino (NAV-04): trocar
- * de carteira mantém a tela quando ela existe no novo escopo e cai na Visão geral
- * do escopo quando não existe; clicar numa carteira estando numa tela de fluxo
- * abre a Visão geral de Investimentos dela. A barra em si não conhece rotas.
+ * Dois grupos, dois livros: Finanças e Investimentos. Decide, para cada item da
+ * barra lateral, o caminho de destino (NAV-04): trocar de carteira mantém a tela
+ * quando ela existe no novo escopo e cai na Visão geral de Investimentos do
+ * escopo quando não existe; clicar numa carteira estando em Finanças abre a
+ * Visão geral de Investimentos dela. A barra em si não conhece rotas.
  */
 
 const FLOW_ENTRIES: Readonly<Record<string, NavEntry>> = {
@@ -53,20 +54,19 @@ const FLOW_ENTRIES: Readonly<Record<string, NavEntry>> = {
   categories: { id: 'categorias', label: 'Categorias', icon: 'tag', path: '/categorias' },
 };
 
+/** O id da tela de Investimentos na barra: a Visão geral não colide com a de Finanças. */
+const navIdOfScreen = (screenId: string): string =>
+  screenId === 'visao-geral' ? 'inv-visao-geral' : screenId;
+
 /** A carteira que a URL de agora nomeia, ou nulo quando ela não nomeia nenhuma. */
-const scopeOfPlace = (place: Place): string | null => {
-  if (place.kind === 'portfolios') return place.scope;
-  if (place.kind === 'home' && place.scope === 'investimentos') return place.portfolio;
-  return null;
-};
+const scopeOfPlace = (place: Place): string | null =>
+  place.kind === 'portfolios' ? place.scope : null;
 
 /** O título da tela de agora, para a gaveta. */
 const titleFor = (place: Place, scopeLabel: string): string => {
   switch (place.kind) {
     case 'home':
-      return place.scope === 'investimentos'
-        ? `Visão geral · ${scopeLabel}`
-        : 'Visão geral';
+      return 'Visão geral de Finanças';
     case 'flow':
       return (
         FLOW_ENTRIES[
@@ -80,7 +80,7 @@ const titleFor = (place: Place, scopeLabel: string): string => {
         ]?.label ?? 'Patrimônio'
       );
     case 'portfolios':
-      return scopeLabel;
+      return `Investimentos · ${scopeLabel}`;
     case 'settings':
       return 'Configurações';
     case 'unknown':
@@ -129,7 +129,7 @@ export const AppLayout = ({
   const screens = useMemo(
     () =>
       screensForScope(allPortfolios).map((screen): NavEntry => ({
-        id: screen.id,
+        id: navIdOfScreen(screen.id),
         label: screen.label,
         icon: screen.icon,
         path: routes.portfolio(scope, screen.id),
@@ -146,7 +146,7 @@ export const AppLayout = ({
       if (place.kind === 'portfolios') {
         return routes.portfolio(target, screenInScope(place.screen, toAll));
       }
-      return routes.home('investimentos', target);
+      return routes.investments(target);
     },
     [place],
   );
@@ -179,31 +179,25 @@ export const AppLayout = ({
   const groups = useMemo(
     (): readonly NavGroup[] => [
       {
-        id: 'principal',
-        title: null,
-        entries: [FLOW_ENTRIES['overview'], FLOW_ENTRIES['entries']].filter(
-          (entry): entry is NavEntry => entry !== undefined,
-        ),
+        id: 'financas',
+        title: 'Finanças',
+        entries: [
+          'overview',
+          'entries',
+          'accounts',
+          'cards',
+          'recurrings',
+          'categories',
+        ].flatMap((key): NavEntry[] => {
+          const entry = FLOW_ENTRIES[key];
+          return entry === undefined ? [] : [entry];
+        }),
       },
       {
-        id: 'contas-e-cartoes',
-        title: 'Contas e cartões',
-        entries: [FLOW_ENTRIES['accounts'], FLOW_ENTRIES['cards']].filter(
-          (entry): entry is NavEntry => entry !== undefined,
-        ),
-      },
-      {
-        id: 'carteiras',
-        title: 'Carteiras',
+        id: 'investimentos',
+        title: 'Investimentos',
         portfolios: portfolioEntries,
         entries: screens,
-      },
-      {
-        id: 'cadastros',
-        title: 'Cadastros',
-        entries: [FLOW_ENTRIES['recurrings'], FLOW_ENTRIES['categories']].filter(
-          (entry): entry is NavEntry => entry !== undefined,
-        ),
       },
     ],
     [portfolioEntries, screens],
@@ -229,6 +223,8 @@ export const AppLayout = ({
     };
     return {
       go_overview: goto(routes.home()),
+      go_inv_overview: goto(routes.investments(scope)),
+      go_inv_movements: goto(routes.portfolio(scope, 'movimentacoes')),
       go_entries: goto('/lancamentos'),
       go_accounts: goto('/contas'),
       go_cards: goto('/cartoes'),
@@ -240,7 +236,7 @@ export const AppLayout = ({
       ...jump(2),
       search: toggleSearch,
     };
-  }, [navigate, toggleSearch, portfolioEntries]);
+  }, [navigate, toggleSearch, portfolioEntries, scope]);
   useShortcuts(globalShortcuts);
 
   /** As telas do app, como a paleta as lista, com o atalho que cada uma realmente tem. */
@@ -267,7 +263,7 @@ export const AppLayout = ({
                   categorias: 'go_categories',
                 }[entry.id] ?? '',
               ),
-              module: entry.id === 'visao-geral' ? 'geral' : 'financas',
+              module: 'financas',
               path: entry.path,
             },
           ];
@@ -276,8 +272,10 @@ export const AppLayout = ({
       ...flow(FLOW_ENTRIES['entries']),
       ...flow(FLOW_ENTRIES['accounts']),
       ...flow(FLOW_ENTRIES['cards']),
+      ...flow(FLOW_ENTRIES['recurrings']),
+      ...flow(FLOW_ENTRIES['categories']),
       ...screensForScope(allPortfolios).map((screen): SearchScreen => ({
-        id: screen.id,
+        id: navIdOfScreen(screen.id),
         label: screen.label,
         glyph: screen.icon,
         shortcut: shortcutOf(`go_${screen.shortcut}`),
@@ -285,20 +283,33 @@ export const AppLayout = ({
         module: 'investimentos',
         path: routes.portfolio(scope, screen.id),
       })),
-      ...flow(FLOW_ENTRIES['recurrings']),
-      ...flow(FLOW_ENTRIES['categories']),
       {
         id: 'configuracoes',
         label: 'Configurações',
         glyph: 'settings',
         shortcut: shortcutOf('go_settings'),
-        module: 'geral',
         path: routes.settings(),
       },
     ];
   }, [allPortfolios, scope, scopeLabel]);
 
   const inFinance = place.kind === 'home' || place.kind === 'flow';
+  // A visão aberta: Finanças ou Investimentos. Configurações não é de nenhuma:
+  // a barra segue na última que estava aberta.
+  const placeArea =
+    place.kind === 'portfolios' ? 'investimentos' : inFinance ? 'financas' : null;
+  const [lastArea, setLastArea] = useState(placeArea ?? 'financas');
+  useEffect(() => {
+    if (placeArea !== null) setLastArea(placeArea);
+  }, [placeArea]);
+  const area = placeArea ?? lastArea;
+  const areas = useMemo(
+    () => [
+      { id: 'financas', label: 'Finanças', path: routes.home() },
+      { id: 'investimentos', label: 'Investimentos', path: routes.investments(scope) },
+    ],
+    [scope],
+  );
   const currentScreen =
     place.kind === 'portfolios' && place.screen !== 'ativo'
       ? place.screen
@@ -309,6 +320,8 @@ export const AppLayout = ({
       <EntryProvider scopePortfolioId={allPortfolios ? null : scopeId}>
         <AppShell
           groups={groups}
+          areas={areas}
+          area={area}
           activeId={navIdForPlace(place)}
           activePortfolio={activePortfolio}
           title={titleFor(place, scopeLabel)}

@@ -22,7 +22,7 @@ import type { SearchPaletteProps } from './search_palette.js';
 const SCREENS = [
   { id: 'visao', label: 'Visão geral', glyph: '▦', shortcut: 'G V' },
   { id: 'posicoes', label: 'Posições', glyph: '≡', shortcut: 'G P' },
-  { id: 'movimentacoes', label: 'Lançamentos', glyph: '⇄', shortcut: 'G M' },
+  { id: 'movimentacoes', label: 'Movimentações', glyph: '⇄', shortcut: 'G M' },
 ];
 const PORTFOLIOS = [{ id: 'longo', label: 'Longo prazo' }];
 
@@ -131,7 +131,7 @@ describe('abertura', () => {
 
     expect(screen.getByRole('dialog', { name: 'Busca global' })).toBeInTheDocument();
     expect(screen.getByRole('option', { name: /Visão geral/ })).toBeInTheDocument();
-    expect(screen.getByRole('option', { name: /Novo lançamento/ })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: /Nova movimentação/ })).toBeInTheDocument();
     expect(screen.getByText('Ir para')).toBeInTheDocument();
     expect(search).not.toHaveBeenCalled();
   });
@@ -144,7 +144,7 @@ describe('abertura', () => {
 
     // A tela do navegador aparece enquanto a busca no banco segue pendente.
     expect(await screen.findByRole('option', { name: /Posições/ })).toBeInTheDocument();
-    expect(screen.getByText(/Buscando ativos e lançamentos/)).toBeInTheDocument();
+    expect(screen.getByText(/Buscando ativos e movimentações/)).toBeInTheDocument();
   });
 
   it('põe o foco no campo e marca o primeiro item', () => {
@@ -169,14 +169,14 @@ describe('abertura', () => {
 });
 
 describe('busca', () => {
-  it('agrupa ativos, ações com o ativo e lançamentos, como a prancha 12', async () => {
+  it('agrupa ativos, ações com o ativo e movimentações, como a prancha 12', async () => {
     const { user } = open();
 
     await user.type(field(), 'itu');
 
     expect(await screen.findByText('Ativos')).toBeInTheDocument();
     expect(screen.getByText('Ações com ITUB4')).toBeInTheDocument();
-    expect(screen.getByText('Lançamentos')).toBeInTheDocument();
+    expect(screen.getByText('Movimentações')).toBeInTheDocument();
 
     const itub4 = screen.getByRole('option', { name: /ITUB4 Itaú Unibanco PN/ });
     expect(within(itub4).getByText(/500 em Longo prazo/)).toBeInTheDocument();
@@ -186,7 +186,7 @@ describe('busca', () => {
     expect(within(itub3).getByText(/sem posição/)).toBeInTheDocument();
   });
 
-  it('CU-17 · "aporte 80 itub4 32,40" põe o lançamento preenchido no topo, procura o ativo pelo código e não salva (NAV-10)', async () => {
+  it('CU-17 · "aporte 80 itub4 32,40" põe a movimentação preenchido no topo, procura o ativo pelo código e não salva (NAV-10)', async () => {
     const READY: ReadonlySet<SearchActionId> = new Set(['buy_asset']);
     const { user, search, onSelect } = open({ readyActions: READY });
 
@@ -196,7 +196,7 @@ describe('busca', () => {
       name: /Lançar aporte de 80 ITUB4 a R\$ 32,40/,
     });
     expect(marked()).toBe(top);
-    expect(screen.getByText('Lançamento rápido')).toBeInTheDocument();
+    expect(screen.getByText('Movimentação rápido')).toBeInTheDocument();
     expect(search).toHaveBeenLastCalledWith('ITUB4', expect.anything());
 
     await user.keyboard('{Enter}');
@@ -215,7 +215,7 @@ describe('busca', () => {
     await user.type(field(), 'aporte 80 zzzz99 32,40');
     await screen.findByText('Ativos');
 
-    expect(screen.queryByText('Lançamento rápido')).toBeNull();
+    expect(screen.queryByText('Movimentação rápido')).toBeNull();
   });
 
   it('marca o ativo de cima quando a api responde', async () => {
@@ -227,7 +227,7 @@ describe('busca', () => {
     expect(marked()).toHaveTextContent('ITUB4');
   });
 
-  it('escreve o lançamento a receber com data e carteira', async () => {
+  it('escreve a movimentação a receber com data e carteira', async () => {
     const { user } = open();
 
     await user.type(field(), 'itu');
@@ -245,7 +245,7 @@ describe('busca', () => {
     await user.type(field(), 'itu');
     await screen.findByText('Ativos');
 
-    // 2 ativos + 2 ações (compra; ITUB4 tem posição → + provento = 2) + 1 lançamento.
+    // 2 ativos + 2 ações (compra; ITUB4 tem posição → + provento = 2) + 1 movimentação.
     expect(screen.getByText(/mostrando \d+ de \d+/)).toBeInTheDocument();
   });
 
@@ -388,12 +388,12 @@ describe('teclado', () => {
       search: vi.fn(async () => RESOURCE),
     });
 
-    // Antes da resposta só há telas; a pessoa desce até "Lançamentos".
+    // Antes da resposta só há telas; a pessoa desce até "Movimentações".
     await user.type(field(), 'lan');
     await user.keyboard('{ArrowDown}');
     const before = marked();
 
-    await screen.findByText('Lançamentos');
+    await screen.findByText('Movimentações');
 
     expect(marked()?.id).toBe(before?.id);
   });
@@ -408,13 +408,15 @@ describe('teclado', () => {
     expect(
       screen.getByText('Ativos', { selector: 'span.rounded-full' }),
     ).toBeInTheDocument();
-    // Filtrado em ativos, o grupo de lançamentos some, e as ações do ativo ficam.
-    expect(screen.queryByRole('region', { name: 'Lançamentos' })).not.toBeInTheDocument();
+    // Filtrado em ativos, o grupo de movimentações some, e as ações do ativo ficam.
+    expect(
+      screen.queryByRole('region', { name: 'Movimentações' }),
+    ).not.toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Ações com ITUB4' })).toBeInTheDocument();
 
     await user.keyboard('{Tab}');
     expect(
-      screen.getByText('Lançamentos', { selector: 'span.rounded-full' }),
+      screen.getByText('Movimentações', { selector: 'span.rounded-full' }),
     ).toBeInTheDocument();
     expect(screen.queryByRole('option', { name: /ITUB3/ })).not.toBeInTheDocument();
 
@@ -438,7 +440,7 @@ describe('ações que ainda não existem', () => {
   it('aparecem desativadas, dizendo qual história as entrega', () => {
     open();
 
-    const action = screen.getByRole('option', { name: /Novo lançamento/ });
+    const action = screen.getByRole('option', { name: /Nova movimentação/ });
     expect(action).toHaveAttribute('aria-disabled', 'true');
     expect(within(action).getByText('chega com T-10')).toBeInTheDocument();
   });
@@ -447,9 +449,9 @@ describe('ações que ainda não existem', () => {
     const { user, onSelect, onClose } = open();
 
     await user.keyboard('{ArrowUp}');
-    expect(marked()).not.toHaveTextContent('Novo lançamento');
+    expect(marked()).not.toHaveTextContent('Nova movimentação');
 
-    await user.click(screen.getByRole('option', { name: /Novo lançamento/ }));
+    await user.click(screen.getByRole('option', { name: /Nova movimentação/ }));
     expect(onSelect).not.toHaveBeenCalled();
     expect(onClose).not.toHaveBeenCalled();
   });
@@ -459,7 +461,7 @@ describe('ações que ainda não existem', () => {
       readyActions: new Set<SearchActionId>(['new_transaction']),
     });
 
-    await user.click(screen.getByRole('option', { name: /Novo lançamento/ }));
+    await user.click(screen.getByRole('option', { name: /Nova movimentação/ }));
 
     expect(onSelect).toHaveBeenCalledWith({ kind: 'action', action: 'new_transaction' });
   });
@@ -483,7 +485,7 @@ describe('mouse', () => {
   it('um clique executa o item', async () => {
     const { user, onSelect, onClose } = open();
 
-    await user.click(screen.getByRole('option', { name: /Lançamentos/ }));
+    await user.click(screen.getByRole('option', { name: /Movimentações/ }));
 
     expect(onSelect).toHaveBeenCalledWith({ kind: 'screen', screen: 'movimentacoes' });
     expect(onClose).toHaveBeenCalled();
@@ -529,7 +531,7 @@ describe('recentes', () => {
       readyActions: new Set<SearchActionId>(['new_transaction']),
     });
 
-    await user.click(screen.getByRole('option', { name: /Novo lançamento/ }));
+    await user.click(screen.getByRole('option', { name: /Nova movimentação/ }));
 
     expect(storage.data.has(RECENT_STORAGE_KEY)).toBe(false);
   });

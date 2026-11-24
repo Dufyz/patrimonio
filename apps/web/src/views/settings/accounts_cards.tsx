@@ -1,6 +1,6 @@
 import { useState } from 'react';
 
-import { setAccountArchived, updateAccount } from '../../api/account_write.js';
+import { setAccountArchived } from '../../api/account_write.js';
 import { fetchAccounts } from '../../api/accounts.js';
 import type { AccountRowResource } from '../../api/accounts.js';
 import { ApiError } from '../../api/client.js';
@@ -12,7 +12,6 @@ import { usePreferences } from '../../components/preferences.js';
 import { Button } from '../../components/primitives.js';
 import { formatMoney } from '../../lib/format.js';
 import { newAttemptKey } from '../../lib/entry.js';
-import { toAccountRequest } from '../../lib/account_form.js';
 import { useResource } from '../../lib/use_resource.js';
 import { AccountModal } from '../accounts/account_modal.js';
 import { CardModal } from '../cards/card_modal.js';
@@ -21,7 +20,6 @@ import {
   ROW,
   SettingsPanel,
   SettingsSection,
-  Switch,
   TD,
   TH,
   TH_RIGHT,
@@ -30,7 +28,7 @@ import {
 /**
  * CFG-03 · Contas e cartões num lugar só: duas tabelas de cadastro. Criar,
  * editar, arquivar e reativar reaproveitam os modais e as regras de Contas e de
- * Cartões; a marca "no patrimônio" se alterna na própria linha, e o servidor
+ * Cartões; o servidor
  * recusa o arquivamento que as regras proíbem. Alterar o cadastro relê as duas
  * leituras, e as telas de Contas e Cartões leem de novo ao abrir.
  */
@@ -100,21 +98,6 @@ export const AccountsCardsSection = (): React.ReactElement => {
   const accountName = (id: string): string =>
     accountRows.find((row) => row.account.id === id)?.account.name ?? '—';
 
-  const toggleWealth = (row: AccountRowResource): Promise<unknown> =>
-    updateAccount(
-      row.account.id,
-      toAccountRequest({
-        name: row.account.name,
-        role: row.account.role,
-        type: row.account.type as 'corrente' | 'poupanca' | 'carteira',
-        institution: row.account.institution ?? '',
-        openingAmount: row.account.opening_amount.replace('.', ','),
-        openingDate: row.account.opening_date,
-        inWealth: !row.account.in_wealth,
-      }),
-      newAttemptKey(),
-    );
-
   return (
     <>
       <SettingsSection
@@ -169,9 +152,6 @@ export const AccountsCardsSection = (): React.ReactElement => {
                   <th scope="col" className={TH_RIGHT}>
                     Saldo de hoje
                   </th>
-                  <th scope="col" className={TH_RIGHT}>
-                    No patrimônio
-                  </th>
                   <th scope="col" className="w-36">
                     <span className="sr-only">Ações</span>
                   </th>
@@ -189,13 +169,6 @@ export const AccountsCardsSection = (): React.ReactElement => {
                         : row.account.role}
                     </td>
                     <td className={`${TD} tabular text-right`}>{money(row.balance)}</td>
-                    <td className={`${TD} text-right`}>
-                      <Switch
-                        checked={row.account.in_wealth}
-                        label={`No patrimônio: ${row.account.name}`}
-                        onChange={() => void attempt(() => toggleWealth(row))}
-                      />
-                    </td>
                     <td className="pr-4 text-right whitespace-nowrap">
                       <RowLink
                         label={`Editar a conta ${row.account.name}`}
@@ -383,7 +356,6 @@ export const AccountsCardsSection = (): React.ReactElement => {
                       ',',
                     ),
                     openingDate: accountModal.row.account.opening_date,
-                    inWealth: accountModal.row.account.in_wealth,
                   },
                 }
           }

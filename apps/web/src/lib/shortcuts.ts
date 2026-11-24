@@ -31,12 +31,34 @@ export const SHORTCUTS: readonly Shortcut[] = [
     label: 'Busca global',
     scope: 'global',
   },
-  { id: 'new_transaction', sequence: ['n'], label: 'Nova movimentação', scope: 'global' },
+  {
+    id: 'new_transaction',
+    sequence: ['n'],
+    label: 'Nova movimentação',
+    scope: 'global',
+  },
   { id: 'filter', sequence: ['f'], label: 'Filtrar a lista', scope: 'global' },
   { id: 'hide_values', sequence: ['h'], label: 'Ocultar valores', scope: 'global' },
   { id: 'help', sequence: ['?'], label: 'Esta ajuda', scope: 'global' },
 
-  { id: 'go_overview', sequence: ['g', 'v'], label: 'Visão geral', scope: 'navigation' },
+  {
+    id: 'go_overview',
+    sequence: ['g', 'v'],
+    label: 'Visão geral de Finanças',
+    scope: 'navigation',
+  },
+  {
+    id: 'go_inv_overview',
+    sequence: ['g', 'i'],
+    label: 'Visão geral de Investimentos',
+    scope: 'navigation',
+  },
+  {
+    id: 'go_inv_movements',
+    sequence: ['g', 'm'],
+    label: 'Movimentações de Investimentos',
+    scope: 'navigation',
+  },
   { id: 'go_positions', sequence: ['g', 'p'], label: 'Posições', scope: 'navigation' },
   { id: 'go_entries', sequence: ['g', 'l'], label: 'Movimentações', scope: 'navigation' },
   { id: 'go_accounts', sequence: ['g', 'c'], label: 'Contas', scope: 'navigation' },
@@ -113,7 +135,7 @@ export const SCOPE_TITLES: Readonly<Record<ShortcutScope, string>> = {
 /**
  * Campo de texto, área de texto, seletor e qualquer coisa editável. Nenhum
  * atalho de letra dispara aqui — digitar "n" no campo de texto não pode
- * abrir um lançamento novo.
+ * abrir uma movimentação nova.
  */
 export const isTypingTarget = (target: EventTarget | null): boolean => {
   if (target === null || !(target instanceof globalThis.HTMLElement)) return false;

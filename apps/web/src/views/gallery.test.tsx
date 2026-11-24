@@ -88,7 +88,7 @@ describe('galeria do design system', () => {
     await user.keyboard('?');
     const help = screen.getByRole('dialog', { name: 'Atalhos de teclado' });
 
-    expect(within(help).getByText('Novo lançamento')).toBeVisible();
+    expect(within(help).getByText('Nova movimentação')).toBeVisible();
     expect(within(help).getByText('G P')).toBeVisible();
   });
 

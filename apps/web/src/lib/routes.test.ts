@@ -2,19 +2,16 @@ import { describe, expect, it } from 'vitest';
 
 import { navIdForPlace, placeForPath, routes } from './routes.js';
 
-describe('rotas unificadas (NAV-01)', () => {
-  it('monta os caminhos sem prefixo de área', () => {
+describe('rotas dos dois livros (NAV-01)', () => {
+  it('monta os caminhos de Finanças e de Investimentos', () => {
     expect(routes.home()).toBe('/');
-    expect(routes.home('fluxo')).toBe('/?escopo=fluxo');
-    expect(routes.home('investimentos', 'todas')).toBe('/?escopo=investimentos');
-    expect(routes.home('investimentos', 'longo-prazo')).toBe(
-      '/?escopo=investimentos&carteira=longo-prazo',
-    );
+    expect(routes.investments()).toBe('/carteiras/todas/visao-geral');
+    expect(routes.investments('longo-prazo')).toBe('/carteiras/longo-prazo/visao-geral');
     expect(routes.portfolio('longo-prazo', 'posicoes')).toBe(
       '/carteiras/longo-prazo/posicoes',
     );
-    expect(routes.portfolio('longo-prazo', 'visao-geral')).toBe(
-      '/?escopo=investimentos&carteira=longo-prazo',
+    expect(routes.portfolio('longo-prazo', 'movimentacoes')).toBe(
+      '/carteiras/longo-prazo/movimentacoes',
     );
     expect(routes.asset('longo-prazo', 'divo11')).toBe(
       '/carteiras/longo-prazo/ativos/divo11',
@@ -25,8 +22,7 @@ describe('rotas unificadas (NAV-01)', () => {
   it('nenhum caminho carrega o prefixo de uma área antiga', () => {
     const paths = [
       routes.home(),
-      routes.home('fluxo'),
-      routes.home('investimentos', 'x'),
+      routes.investments('x'),
       routes.portfolio('x', 'estrategia'),
       routes.asset('x', 'y'),
       routes.settings(),
@@ -35,26 +31,12 @@ describe('rotas unificadas (NAV-01)', () => {
       expect(path).not.toMatch(/\/(geral|financas|investimentos)\b/u);
   });
 
-  it('lê a Visão geral e o escopo da consulta; escopo inválido cai em Tudo', () => {
-    expect(placeForPath('/', '')).toEqual({
-      kind: 'home',
-      scope: 'tudo',
-      portfolio: 'todas',
-    });
-    expect(placeForPath('/', '?escopo=fluxo')).toEqual({
-      kind: 'home',
-      scope: 'fluxo',
-      portfolio: 'todas',
-    });
-    expect(placeForPath('/', '?escopo=investimentos&carteira=reserva')).toEqual({
-      kind: 'home',
-      scope: 'investimentos',
-      portfolio: 'reserva',
-    });
-    expect(placeForPath('/', '?escopo=qualquer')).toMatchObject({ scope: 'tudo' });
+  it('a raiz é a Visão geral de Finanças, sem escopo', () => {
+    expect(placeForPath('/', '')).toEqual({ kind: 'home' });
+    expect(placeForPath('/', '?escopo=fluxo')).toEqual({ kind: 'home' });
   });
 
-  it('lê as telas de fluxo, os detalhes e as de carteira', () => {
+  it('lê as telas de Finanças, os detalhes e as de carteira', () => {
     expect(placeForPath('/lancamentos')).toEqual({ kind: 'flow', screen: 'lancamentos' });
     expect(placeForPath('/contas/abc')).toEqual({
       kind: 'flow',
@@ -65,6 +47,11 @@ describe('rotas unificadas (NAV-01)', () => {
       kind: 'portfolios',
       scope: 'reserva',
       screen: 'estrategia',
+    });
+    expect(placeForPath('/carteiras/reserva')).toEqual({
+      kind: 'portfolios',
+      scope: 'reserva',
+      screen: 'visao-geral',
     });
     expect(placeForPath('/carteiras/reserva/ativos/divo11')).toEqual({
       kind: 'portfolios',
@@ -85,13 +72,15 @@ describe('rotas unificadas (NAV-01)', () => {
     }
   });
 
-  it('o detalhe destaca a tela de origem (NAV-06)', () => {
+  it('cada visão geral destaca o próprio item da barra (NAV-06)', () => {
+    expect(navIdForPlace(placeForPath('/'))).toBe('visao-geral');
+    expect(navIdForPlace(placeForPath('/carteiras/todas/visao-geral'))).toBe(
+      'inv-visao-geral',
+    );
     expect(navIdForPlace(placeForPath('/contas/abc'))).toBe('contas');
-    expect(navIdForPlace(placeForPath('/cartoes/abc'))).toBe('cartoes');
     expect(navIdForPlace(placeForPath('/carteiras/reserva/ativos/divo11'))).toBe(
       'posicoes',
     );
-    expect(navIdForPlace(placeForPath('/', '?escopo=fluxo'))).toBe('visao-geral');
     expect(navIdForPlace(placeForPath('/nada'))).toBeNull();
   });
 });

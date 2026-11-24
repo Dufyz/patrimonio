@@ -7,7 +7,7 @@ import { PortfolioDialog } from './registers/portfolio_dialogs.js';
 /**
  * A tela de quem ainda não tem carteira.
  *
- * Sem carteira não há o que mostrar: toda posição, lançamento, estratégia e
+ * Sem carteira não há o que mostrar: toda posição, movimentação, estratégia e
  * objetivo pertence a uma. Antes, essa pessoa caía em Configurações, que é uma
  * tela de ajuste e não diz por onde começar. Aqui a próxima ação é uma só —
  * criar a primeira carteira — e o resto do caminho vem dito embaixo.

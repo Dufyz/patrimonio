@@ -33,9 +33,11 @@ describe('a seção pedida pela URL', () => {
 describe('o que prende a exclusão', () => {
   it('escreve a contagem, e nada quando nada prende', () => {
     expect(portfolioHold({ transactions: 41, assets: 9 })).toBe(
-      '41 lançamentos · 9 ativos',
+      '41 movimentações · 9 ativos',
     );
-    expect(portfolioHold({ transactions: 1, assets: 1 })).toBe('1 lançamento · 1 ativo');
+    expect(portfolioHold({ transactions: 1, assets: 1 })).toBe(
+      '1 movimentação · 1 ativo',
+    );
     expect(portfolioHold({ transactions: 0, assets: 0 })).toBeNull();
   });
 });

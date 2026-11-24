@@ -26,7 +26,7 @@ const memory = () => {
 afterEach(() => vi.restoreAllMocks());
 
 describe('preferências persistentes de Finanças', () => {
-  it('o último agrupamento de Lançamentos volta na próxima abertura', () => {
+  it('o último agrupamento de Movimentações volta na próxima abertura', () => {
     const storage = memory();
     expect(readEntryGrouping(storage)).toBe(DEFAULT_GROUPING);
     writeEntryGrouping(storage, 'categoria');

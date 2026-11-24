@@ -281,7 +281,7 @@ describe('SettingsView', () => {
     expect(registers.createPortfolio).not.toHaveBeenCalled();
   });
 
-  it('excluir carteira com lançamentos exclui tudo, depois do aviso e de dois checks', async () => {
+  it('excluir carteira com movimentações exclui tudo, depois do aviso e de dois checks', async () => {
     const user = userEvent.setup();
     registers.deletePortfolio.mockResolvedValue({});
     montar();
@@ -291,7 +291,7 @@ describe('SettingsView', () => {
 
     const dialog = screen.getByRole('dialog', { name: /Excluir Longo prazo\?/ });
     expect(within(dialog).getByText(/tudo será apagado junto/)).toBeTruthy();
-    expect(within(dialog).getByText(/41 lançamentos, 9 ativos/)).toBeTruthy();
+    expect(within(dialog).getByText(/41 movimentações, 9 ativos/)).toBeTruthy();
     expect(within(dialog).queryByRole('radio')).toBeNull();
 
     const confirm = within(dialog).getByRole('button', {
@@ -525,7 +525,7 @@ describe('SettingsView', () => {
     );
     expect(screen.getByText(/substitui todos os dados atuais/)).toBeTruthy();
     expect(screen.getByText(/esquema 051/)).toBeTruthy();
-    expect(screen.getByText(/1\.284 lançamentos e 3 carteiras/)).toBeTruthy();
+    expect(screen.getByText(/1\.284 movimentações e 3 carteiras/)).toBeTruthy();
     const confirmar = screen.getByRole('button', { name: 'Restaurar agora' });
     expect((confirmar as HTMLButtonElement).disabled).toBe(true);
 

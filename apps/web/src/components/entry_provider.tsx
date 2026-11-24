@@ -37,18 +37,17 @@ import { Field, FieldLabel } from '../views/entry/fields.js';
 import { FormShell } from '../views/entry/form_shell.js';
 import { AssetPicker } from '../views/entry/asset_picker.js';
 import { EntrySummary } from '../views/entry/wizard.js';
-import { fetchAccountNames } from '../api/book.js';
 import { useShortcuts } from './shortcuts.js';
 
 /**
- * T-10 · Quem abre os modais de lançamento.
+ * T-10 · Quem abre os modais de movimentação.
  *
  * Um provedor só, no alto da área de trabalho, porque "Lançar" existe em quatro
  * lugares (cabeçalho de Posições, página do ativo, extrato, paleta) e o atalho
  * `N` em todos. Cada tela pede `openEntry(...)` e não sabe nada de formulário.
  *
  * `version` sobe a cada gravação confirmada pela `api`: as telas que listam
- * posições e lançamentos releem quando ele muda. Não há atualização otimista —
+ * posições e movimentações releem quando ele muda. Não há atualização otimista —
  * o número novo só aparece depois que o recálculo, que é da `api`, o produz.
  */
 
@@ -73,7 +72,7 @@ export type EntryApi = {
   readonly openEntry: (request?: OpenEntryRequest) => void;
   readonly openEdit: (transactionId: string, assetLabel?: string) => void;
   readonly openConfirmPayout: (transactionId: string, assetLabel?: string) => void;
-  /** Sobe a cada gravação: as telas que mostram lançamentos releem com ele. */
+  /** Sobe a cada gravação: as telas que mostram movimentações releem com ele. */
   readonly version: number;
 };
 
@@ -141,20 +140,12 @@ export const EntryProvider = ({
     const controller = new AbortController();
     setReference({ status: 'loading' });
 
-    Promise.all([
-      fetchSettings(controller.signal),
-      fetchInstitutions(controller.signal),
-      fetchAccountNames(controller.signal).catch(() => new Map<string, string>()),
-    ])
-      .then(([settings, institutions, accounts]) => {
+    Promise.all([fetchSettings(controller.signal), fetchInstitutions(controller.signal)])
+      .then(([settings, institutions]) => {
         if (!controller.signal.aborted) {
           setReference({
             status: 'ready',
-            reference: referenceOf(
-              settings,
-              institutions,
-              [...accounts].map(([id, name]) => ({ id, name })),
-            ),
+            reference: referenceOf(settings, institutions),
           });
         }
       })
@@ -240,7 +231,16 @@ export const EntryProvider = ({
     setVersion((current) => current + 1);
   };
 
-  const shortcuts = useMemo(() => ({ new_transaction: () => openEntry() }), [openEntry]);
+  // `N` abre a movimentação só nas telas de Investimentos; as de Finanças têm o
+  // próprio botão principal (e o próprio `N`) no cabeçalho.
+  const shortcuts = useMemo(
+    () => ({
+      new_transaction: () => {
+        if (globalThis.location.pathname.startsWith('/carteiras')) openEntry();
+      },
+    }),
+    [openEntry],
+  );
   useShortcuts(shortcuts);
 
   const api = useMemo<EntryApi>(
@@ -320,7 +320,7 @@ export const EntryProvider = ({
           />
         ) : (
           <EntryForms
-            // Nova abertura, novo formulário: nada do lançamento anterior sobra.
+            // Nova abertura, novo formulário: nada da movimentação anterior sobra.
             key={opened}
             tab={dialog.tab}
             step={step}

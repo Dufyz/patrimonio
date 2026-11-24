@@ -181,7 +181,7 @@ export type RangeShortcut = {
  * O corpo do seletor de intervalo, sem saber de presets: atalhos à esquerda e
  * calendário de dois meses à direita. Investimentos o alimenta com os presets de
  * período; Finanças, com mês atual, mês anterior e 12 meses — e libera datas
- * futuras (`allowFuture`), porque lá existem lançamentos previstos.
+ * futuras (`allowFuture`), porque lá existem movimentações previstas.
  */
 export const RangePickerBody = ({
   shortcuts,
@@ -387,7 +387,7 @@ const RangeBody = ({
  * É o seletor de intervalo de Investimentos — o mesmo botão (calendário,
  * intervalo, seta) e o mesmo corpo (atalhos + calendário de dois meses) —, com
  * os atalhos de Finanças e datas futuras liberadas, porque o mês inclui os
- * lançamentos previstos. Nenhuma tela tem outro controle de período.
+ * movimentações previstas. Nenhuma tela tem outro controle de período.
  */
 export const FlowPeriodControl = ({
   value,
