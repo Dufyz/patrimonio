@@ -253,7 +253,7 @@ export const RecurringsScreen = (): React.ReactElement => {
   const KIND_GROUPS: readonly { kind: RecurringKind; label: string }[] = [
     { kind: 'receita', label: 'Receitas' },
     { kind: 'despesa', label: 'Despesas' },
-    { kind: 'aporte', label: 'Aportes' },
+    { kind: 'transferencia', label: 'Transferências' },
   ];
   const byDay = (items: readonly RecurringResource[]): readonly RecurringResource[] =>
     [...items].sort((a, b) => a.day - b.day || a.name.localeCompare(b.name, 'pt-BR'));
@@ -456,7 +456,13 @@ export const RecurringsScreen = (): React.ReactElement => {
                   ))}
                   <SummaryRow>
                     <Td colSpan={5}>Total · {group.label}</Td>
-                    {signedCell(signedSum(group.items))}
+                    {group.items.every((item) => item.kind === 'transferencia') ? (
+                      <Td numeric className="font-semibold">
+                        {bare(fromCents(movedSum(group.items)))}
+                      </Td>
+                    ) : (
+                      signedCell(signedSum(group.items))
+                    )}
                     <Td />
                   </SummaryRow>
                 </tbody>

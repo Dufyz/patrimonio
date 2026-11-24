@@ -41,17 +41,22 @@ describe('ledger_entry_form', () => {
     });
   });
 
-  it('recusa data futura com a mensagem de RN-03', () => {
-    const errors = validateDraft({ ...filled, date: '2026-12-01' }, TODAY);
-    expect(errors.date).toBe(FUTURE_DATE_MESSAGE);
+  it('aceita data futura em qualquer tipo', () => {
+    for (const kind of [
+      'TRANSFERENCIA',
+      'PAGAMENTO_FATURA',
+      'RECEITA',
+      'DESPESA',
+    ] as const) {
+      const errors = validateDraft({ ...filled, kind, date: '2026-12-01' });
+      expect(errors.date).toBeUndefined();
+    }
   });
 
   it('valida valor > 0 e campos obrigatórios', () => {
-    expect(isValid(validateDraft(filled, TODAY))).toBe(true);
-    expect(validateDraft({ ...filled, amount: '0' }, TODAY).amount).toBeDefined();
-    expect(
-      validateDraft({ ...filled, description: ' ' }, TODAY).description,
-    ).toBeDefined();
+    expect(isValid(validateDraft(filled))).toBe(true);
+    expect(validateDraft({ ...filled, amount: '0' }).amount).toBeDefined();
+    expect(validateDraft({ ...filled, description: ' ' }).description).toBeDefined();
   });
 
   it('monta o corpo com ponto decimal e pagamento pela conta', () => {
@@ -77,8 +82,8 @@ describe('ledger_entry_form', () => {
       description: '',
       toAccountId: 'a2',
     };
-    expect(isValid(validateDraft(t, TODAY))).toBe(true);
-    expect(validateDraft({ ...t, toAccountId: 'a1' }, TODAY).toAccountId).toBeDefined();
+    expect(isValid(validateDraft(t))).toBe(true);
+    expect(validateDraft({ ...t, toAccountId: 'a1' }).toAccountId).toBeDefined();
     expect(toRequest(t)).toMatchObject({
       path: '/api/finance/transfers',
       body: { from_account_id: 'a1', to_account_id: 'a2', amount: '12.50', note: null },

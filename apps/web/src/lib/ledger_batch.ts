@@ -171,26 +171,18 @@ export const deleteEffect = (
 
 /**
  * LAN-07.4 · "Pular este mês" só existe para previsto que nasce de uma
- * recorrência: pular é desligar aquele mês dela, não apagar um lançamento.
+ * recorrência: pular é desligar aquele mês dela, não apagar uma movimentação.
  */
 export const skippable = (
   row: BookRowResource,
 ): { readonly recurringId: string; readonly month: string } | null => {
-  if (row.situation !== 'previsto' || row.entry === null) return null;
-  const id = (row.entry as { recurring_id?: unknown }).recurring_id;
+  if (row.situation !== 'previsto') return null;
+  // Transferência recorrente leva o vínculo na linha; receita e despesa, no lançamento.
+  const id =
+    row.entry === null
+      ? row.recurring_id
+      : (row.entry as { recurring_id?: unknown }).recurring_id;
   return typeof id === 'string' && id !== ''
     ? { recurringId: id, month: row.date.slice(0, 7) }
     : null;
-};
-
-/**
- * RN-U6 · O outro lado de um resgate que pagou uma despesa: mesmo `event_id`,
- * tipo diferente. Excluir um pergunta pelo outro.
- */
-export const linkedOf = (
-  row: BookRowResource,
-  rows: readonly BookRowResource[],
-): BookRowResource | null => {
-  if (row.event_id === null) return null;
-  return rows.find((r) => r.event_id === row.event_id && r.id !== row.id) ?? null;
 };

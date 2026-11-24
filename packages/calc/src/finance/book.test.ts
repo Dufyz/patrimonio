@@ -130,7 +130,7 @@ describe('livro de Finanças', () => {
   });
 });
 
-describe('cascata do mês: fixas, livres, projetado e taxa de aporte', () => {
+describe('totais do mês: fixas, livres e projetado', () => {
   const row = (over: Partial<BookRow>): BookRow => ({
     id: 'r',
     kind: 'DESPESA',
@@ -195,6 +195,6 @@ describe('flowSeries', () => {
 
     expect(series.map((point) => point.month)).toEqual(months);
     expect(series[0]?.receitas).toBe('0.00');
-    expect(series[2]?.projetado.aportes).toBe('0.00');
+    expect(series[2]?.projetado.despesas).toBe('0.00');
   });
 });

@@ -110,13 +110,14 @@ export const activeTotal = (items: readonly RecurringResource[]): string =>
   );
 
 /**
- * Receitas − Despesas − Aportes dos itens ativos (RN-U1). A tela passa os itens
+ * Receitas − Despesas dos itens ativos (RN-U1). A tela passa os itens
  * visíveis, então o resultado acompanha os filtros.
  */
 export const monthlyResult = (items: readonly RecurringResource[]): string => {
   let result = 0n;
   for (const item of items) {
-    if (!item.active) continue;
+    // Transferência não é receita nem despesa: não entra no resultado.
+    if (!item.active || item.kind === 'transferencia') continue;
     const cents = toCents(item.amount);
     result += item.kind === 'receita' ? cents : -cents;
   }

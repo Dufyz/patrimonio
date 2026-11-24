@@ -144,5 +144,7 @@
   "up/070_restore_fin_movement_kinds.sql": "6bb30664cac2dd1d32100d625b622930a5caa8189722f49bf768f7ea015533bb",
   "up/071_drop_fin_movement_event.sql": "24549f4152deb24aa68af99a40a832f3a38895285121327f3bd416afca04fd42",
   "up/072_drop_fin_entry_event.sql": "24dd758f4e59549ad4d2749b9002e8e7fd29c1d36feaae1bd5042ad7e26164ae",
-  "up/073_drop_transaction_event_and_account.sql": "d522d9d374b1866597b41b3961f4ade108fa24c897fb6856345f93bd9cd98feb"
+  "up/073_drop_transaction_event_and_account.sql": "d522d9d374b1866597b41b3961f4ade108fa24c897fb6856345f93bd9cd98feb",
+  "down/074_add_fin_recurring_transfer.sql": "65f193114fe9e57f477b24085aea4ebae6b69a7e6ab5461f039948f66916fa61",
+  "up/074_add_fin_recurring_transfer.sql": "298d9ef6107c074919daad00eda2f43a58ca05af8cd492b8692cba7a136a18f1"
 }

@@ -47,27 +47,53 @@ const fromAccounts = (
           .map((payment) => dec(payment.amount)),
       );
 
+/**
+ * Transferências e pagamentos de fatura com data futura: ainda não estão no
+ * saldo de hoje (que só conta até hoje) e saem ou entram na conta no dia. Com
+ * `accountId`, só as pernas daquela conta; sem, as das contas ativas — e as duas
+ * pernas de uma transferência entre elas se anulam.
+ */
+const scheduledMovements = (
+  data: FinSnapshot,
+  today: string,
+  upTo: string,
+  accountId?: string,
+) => {
+  const counts = (date: string, account: string): boolean =>
+    compareDates(date, today) > 0 &&
+    compareDates(date, upTo) <= 0 &&
+    (accountId === undefined
+      ? data.accounts.some((a) => a.id === account && !a.archived)
+      : account === accountId);
+  return {
+    movements: data.movements.filter((m) => counts(m.date, m.account_id)),
+    payments: data.invoice_payments.filter(
+      (p) => p.posted && counts(p.date, p.account_id),
+    ),
+  };
+};
+
 export type ProjectedParts = {
   readonly em_contas: string;
   readonly entradas: string;
   readonly saidas: string;
-  readonly aportes: string;
   readonly faturas: string;
   readonly saldo: string;
 };
 
 /**
  * O saldo previsto ao fim de `upTo`, com as linhas que o compõem (VGR-04): de
- * todas as contas com "no patrimônio" ou, com `accountId`, só da conta
+ * todas as contas ativas ou, com `accountId`, só da conta
  * (CTA-01). Mesma fórmula nos dois casos.
  */
 export const projectedParts = (
-  data: FinSnapshot,
+  stored: FinSnapshot,
   upTo: string,
   today: string,
-  aportes: readonly PlannedAporte[] = [],
   accountId?: string,
 ): ProjectedParts => {
+  // Os recorrentes dos meses à frente entram calculados (ainda não estão gravados).
+  const data = withProjectedRecurrings(stored, today, upTo);
   const planned = ledgerPool(data).filter(
     (entry) => entry.status === 'prevista' && compareDates(entry.date, upTo) <= 0,
   );
@@ -222,36 +248,56 @@ export const nextPlanned = (
       });
     }
   }
+  const ahead = scheduledMovements(data, today, '9999-12-30', accountId);
+  for (const movement of ahead.movements) {
+    found.push({
+      date: movement.date,
+      label: movement.description,
+      amount: money(dec(movement.amount)),
+    });
+  }
+  for (const payment of ahead.payments) {
+    const card = data.cards.find((c) => c.id === payment.card_id);
+    found.push({
+      date: payment.date,
+      label: `fatura ${card?.name ?? ''}`.trim(),
+      amount: money(dec(payment.amount).neg()),
+    });
+  }
   return found.sort((a, b) => compareDates(a.date, b.date))[0] ?? null;
 };
 
 export type PlannedStatementLine = {
   readonly id: string;
   readonly date: string;
-  readonly origin: 'receita' | 'despesa' | 'aporte' | 'fatura';
+  readonly origin: 'receita' | 'despesa' | 'fatura' | 'transferencia';
   readonly description: string;
   /** Com sinal: positivo entra na conta, negativo sai. */
   readonly amount: string;
+  /** Transferência: o id que liga as duas pernas. */
+  readonly transfer_id?: string | null;
+  /** O recorrente que gerou a linha (ou que ainda vai gerá-la). */
+  readonly recurring_id?: string | null;
   /** O saldo previsto da conta logo depois desta linha. */
   readonly balance_after: string;
   readonly entry_id: string | null;
   readonly category_id: string | null;
-  readonly portfolio_id: string | null;
   readonly card_id: string | null;
 };
 
 /**
  * CTA-02 · As linhas previstas de uma conta dentro do período, com o saldo
  * previsto depois de cada uma, partindo do saldo de hoje. Mesma fórmula do saldo
- * previsto de Contas: lançamentos previstos, aportes previstos e faturas (RN-U9).
+ * previsto de Contas: lançamentos previstos, faturas e as transferências e
+ * pagamentos de fatura com data futura.
  */
 export const plannedStatement = (
-  data: FinSnapshot,
+  stored: FinSnapshot,
   accountId: string,
   today: string,
   range: DateRange,
-  aportes: readonly PlannedAporte[] = [],
 ): readonly PlannedStatementLine[] => {
+  const data = withProjectedRecurrings(stored, today, range.to);
   type Raw = Omit<PlannedStatementLine, 'balance_after'> & { readonly rank: number };
   const inside = (date: string): boolean =>
     compareDates(date, range.from) >= 0 && compareDates(date, range.to) <= 0;
@@ -288,14 +334,46 @@ export const plannedStatement = (
         amount: money(remaining.neg()),
         entry_id: null,
         category_id: null,
-        portfolio_id: null,
         card_id: card.id,
         rank: 2,
       });
     }
   }
+  const ahead = scheduledMovements(data, today, range.to, accountId);
+  for (const movement of ahead.movements) {
+    if (!inside(movement.date)) continue;
+    const amount = dec(movement.amount);
+    raw.push({
+      id: movement.id,
+      date: movement.date,
+      origin: 'transferencia',
+      description: movement.description,
+      amount: money(amount),
+      transfer_id: movement.transfer_id,
+      recurring_id: movement.recurring_id ?? null,
+      entry_id: null,
+      category_id: null,
+      card_id: null,
+      rank: amount.gt(0) ? 0 : 1,
+    });
+  }
+  for (const payment of ahead.payments) {
+    if (!inside(payment.date)) continue;
+    const card = data.cards.find((c) => c.id === payment.card_id);
+    raw.push({
+      id: payment.id,
+      date: payment.date,
+      origin: 'fatura',
+      description: `Pagamento da fatura ${card?.name ?? ''}`.trim(),
+      amount: money(dec(payment.amount).neg()),
+      entry_id: null,
+      category_id: null,
+      card_id: payment.card_id,
+      rank: 2,
+    });
+  }
   raw.sort((a, b) => compareDates(a.date, b.date) || a.rank - b.rank);
-  let balance = dec(accountBalance(data, accountId, today));
+  let balance = dec(accountBalance(stored, accountId, today));
   return raw.map(({ rank: _rank, ...line }) => {
     balance = balance.plus(line.amount);
     return { ...line, balance_after: money(balance) };

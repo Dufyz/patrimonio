@@ -290,287 +290,236 @@ export const NewEntryModal = ({
           {(props) => (
             <KindSelect
               id={props.id}
+              // Editar não troca transferência por receita ou despesa (são registros diferentes).
+              {...(editing === undefined
+                ? {}
+                : {
+                    kinds:
+                      'transfer' in editing
+                        ? (['TRANSFERENCIA'] as const)
+                        : (['RECEITA', 'DESPESA'] as const),
+                  })}
               value={draft.kind}
               onChange={(kind) => setDraft((d) => switchKind(d, kind))}
             />
           )}
         </Field>
-        {positionTab !== undefined ? null : (
-          <>
-            <div className="grid grid-cols-2 gap-4">
-              <Field label="Data" error={shown('date') ?? shown('undated')}>
+        <>
+          <div className="grid grid-cols-2 gap-4">
+            <Field label="Data" error={shown('date') ?? shown('undated')}>
+              {(props) => (
+                // A situação vem da data: hoje ou antes é lançado; depois de
+                // hoje é previsto; sem data é previsto de data incerta.
+                <DatePicker
+                  id={props.id}
+                  aria-describedby={props['aria-describedby']}
+                  invalid={(shown('date') ?? shown('undated')) !== undefined}
+                  value={draft.undated ? '' : draft.date}
+                  {...(isPlannable(draft.kind) ? { emptyLabel: 'Sem data' } : {})}
+                  onChange={(value) =>
+                    set(
+                      value === ''
+                        ? { undated: true, planned: true, repeat: false }
+                        : {
+                            date: value,
+                            undated: false,
+                            planned: isPlannable(draft.kind) && value > today,
+                          },
+                    )
+                  }
+                />
+              )}
+            </Field>
+            {payment || transfer ? (
+              <Field label="Valor" error={shown('amount')}>
                 {(props) => (
-                  // A situação vem da data: hoje ou antes é lançado; depois de
-                  // hoje é previsto; sem data é previsto de data incerta.
-                  <DatePicker
-                    id={props.id}
-                    aria-describedby={props['aria-describedby']}
-                    invalid={(shown('date') ?? shown('undated')) !== undefined}
-                    value={draft.undated ? '' : draft.date}
-                    {...(isPlannable(draft.kind) ? { emptyLabel: 'Sem data' } : {})}
-                    onChange={(value) =>
-                      set(
-                        value === ''
-                          ? { undated: true, planned: true, repeat: false }
-                          : {
-                              date: value,
-                              undated: false,
-                              planned: isPlannable(draft.kind) && value > today,
-                            },
-                      )
-                    }
+                  <MoneyInput
+                    {...props}
+                    invalid={shown('amount') !== undefined}
+                    value={draft.amount}
+                    onChange={(e) => set({ amount: e.target.value })}
                   />
                 )}
               </Field>
-              {payment || transfer ? (
-                <Field label="Valor (R$)" error={shown('amount')}>
-                  {(props) => (
-                    <MoneyInput
-                      {...props}
-                      symbol=""
-                      invalid={shown('amount') !== undefined}
-                      value={draft.amount}
-                      onChange={(e) => set({ amount: e.target.value })}
-                    />
-                  )}
-                </Field>
-              ) : (
-                <Field label="Categoria" error={shown('categoryId')}>
-                  {(props) => (
-                    <Select
-                      {...props}
-                      invalid={shown('categoryId') !== undefined}
-                      placeholder="Escolha a categoria"
-                      options={options}
-                      value={draft.categoryId}
-                      onChange={(e) => set({ categoryId: e.target.value })}
-                    />
-                  )}
-                </Field>
-              )}
-            </div>
-            {transfer || payment ? null : (
-              <Field label="Descrição" error={shown('description')}>
+            ) : (
+              <Field label="Categoria" error={shown('categoryId')}>
                 {(props) => (
-                  <Input
+                  <Select
                     {...props}
-                    invalid={shown('description') !== undefined}
-                    value={draft.description}
-                    placeholder={
-                      draft.kind === 'RECEITA'
-                        ? 'Salário · dezembro'
-                        : 'Mercado · Pão de Açúcar'
-                    }
-                    onChange={(e) => set({ description: e.target.value })}
+                    invalid={shown('categoryId') !== undefined}
+                    placeholder="Escolha a categoria"
+                    options={options}
+                    value={draft.categoryId}
+                    onChange={(e) => set({ categoryId: e.target.value })}
                   />
                 )}
               </Field>
             )}
+          </div>
+          {transfer || payment ? null : (
+            <Field label="Descrição" error={shown('description')}>
+              {(props) => (
+                <Input
+                  {...props}
+                  invalid={shown('description') !== undefined}
+                  value={draft.description}
+                  placeholder={
+                    draft.kind === 'RECEITA'
+                      ? 'Salário · dezembro'
+                      : 'Mercado · Pão de Açúcar'
+                  }
+                  onChange={(e) => set({ description: e.target.value })}
+                />
+              )}
+            </Field>
+          )}
+          <div className="grid grid-cols-2 gap-4">
+            {payment ? (
+              <Field label="Cartão" error={shown('cardId')}>
+                {(props) => (
+                  <Select
+                    {...props}
+                    invalid={shown('cardId') !== undefined}
+                    placeholder="Escolha o cartão"
+                    options={payable.map((c) => ({
+                      id: c.id,
+                      name: `${c.name} · fatura de ${c.month.slice(5, 7)}/${c.month.slice(2, 4)}`,
+                    }))}
+                    value={draft.cardId}
+                    onChange={(e) => pickCard(e.target.value)}
+                  />
+                )}
+              </Field>
+            ) : null}
+            <Field
+              label={
+                transfer
+                  ? 'Origem'
+                  : draft.kind === 'RECEITA'
+                    ? 'Conta de destino'
+                    : 'Pago com'
+              }
+              error={shown('accountId')}
+            >
+              {(props) => (
+                <Select
+                  {...props}
+                  invalid={shown('accountId') !== undefined}
+                  placeholder={
+                    draft.kind === 'DESPESA'
+                      ? 'Escolha a conta ou o cartão'
+                      : 'Escolha a conta'
+                  }
+                  options={draft.kind === 'DESPESA' ? payWith : accountOptions}
+                  value={
+                    draft.kind === 'DESPESA'
+                      ? draft.accountId === ''
+                        ? ''
+                        : `${draft.sourceType}:${draft.accountId}`
+                      : draft.accountId
+                  }
+                  onChange={(e) => {
+                    if (draft.kind !== 'DESPESA') {
+                      set({ accountId: e.target.value });
+                      return;
+                    }
+                    const picked = decodeSource(e.target.value);
+                    set({
+                      sourceType: picked.source_type,
+                      accountId: picked.source_id,
+                      ...(picked.source_type === 'conta' ? { installments: '1' } : {}),
+                    });
+                  }}
+                />
+              )}
+            </Field>
+            {transfer ? (
+              <Field label="Destino" error={shown('toAccountId')}>
+                {(props) => (
+                  <Select
+                    {...props}
+                    invalid={shown('toAccountId') !== undefined}
+                    placeholder="Conta de destino"
+                    options={accounts}
+                    value={draft.toAccountId}
+                    onChange={(e) => set({ toAccountId: e.target.value })}
+                  />
+                )}
+              </Field>
+            ) : payment ? null : (
+              <Field label="Valor" error={shown('amount')}>
+                {(props) => (
+                  <MoneyInput
+                    {...props}
+                    invalid={shown('amount') !== undefined}
+                    value={draft.amount}
+                    onChange={(e) => set({ amount: e.target.value })}
+                  />
+                )}
+              </Field>
+            )}
+          </div>
+          {draft.kind === 'DESPESA' ? (
             <div className="grid grid-cols-2 gap-4">
-              {payment ? (
-                <Field label="Cartão" error={shown('cardId')}>
-                  {(props) => (
-                    <Select
-                      {...props}
-                      invalid={shown('cardId') !== undefined}
-                      placeholder="Escolha o cartão"
-                      options={payable.map((c) => ({
-                        id: c.id,
-                        name: `${c.name} · fatura de ${c.month.slice(5, 7)}/${c.month.slice(2, 4)}`,
-                      }))}
-                      value={draft.cardId}
-                      onChange={(e) => pickCard(e.target.value)}
-                    />
-                  )}
-                </Field>
-              ) : null}
               <Field
-                label={
-                  transfer
-                    ? 'Origem'
-                    : draft.kind === 'RECEITA'
-                      ? 'Conta de destino'
-                      : 'Pago com'
-                }
-                error={shown('accountId')}
+                label="Parcelas"
+                error={shown('installments')}
+                hint={draft.sourceType === 'cartao' ? undefined : 'Só no cartão.'}
               >
                 {(props) => (
                   <Select
                     {...props}
-                    invalid={shown('accountId') !== undefined}
-                    placeholder={
-                      draft.kind === 'DESPESA'
-                        ? 'Escolha a conta ou o cartão'
-                        : 'Escolha a conta'
-                    }
-                    options={draft.kind === 'DESPESA' ? payWith : accountOptions}
-                    value={
-                      draft.kind === 'DESPESA'
-                        ? draft.accountId === ''
-                          ? ''
-                          : `${draft.sourceType}:${draft.accountId}`
-                        : draft.accountId
-                    }
-                    onChange={(e) => {
-                      if (draft.kind !== 'DESPESA') {
-                        set({ accountId: e.target.value });
-                        return;
-                      }
-                      const picked = decodeSource(e.target.value);
-                      set({
-                        sourceType: picked.source_type,
-                        accountId: picked.source_id,
-                        ...(picked.source_type === 'conta' ? { installments: '1' } : {}),
-                      });
-                    }}
+                    invalid={shown('installments') !== undefined}
+                    disabled={draft.sourceType !== 'cartao' || editing !== undefined}
+                    options={INSTALLMENT_OPTIONS}
+                    value={draft.installments}
+                    onChange={(e) => set({ installments: e.target.value })}
                   />
                 )}
               </Field>
-              {transfer ? (
-                <Field label="Destino" error={shown('toAccountId')}>
-                  {(props) => (
-                    <Select
-                      {...props}
-                      invalid={shown('toAccountId') !== undefined}
-                      placeholder="Conta de destino"
-                      options={accounts}
-                      value={draft.toAccountId}
-                      onChange={(e) => set({ toAccountId: e.target.value })}
-                    />
-                  )}
-                </Field>
-              ) : payment ? null : (
-                <Field label="Valor (R$)" error={shown('amount')}>
-                  {(props) => (
-                    <MoneyInput
-                      {...props}
-                      symbol=""
-                      invalid={shown('amount') !== undefined}
-                      value={draft.amount}
-                      onChange={(e) => set({ amount: e.target.value })}
-                    />
-                  )}
-                </Field>
-              )}
             </div>
-            {draft.kind === 'DESPESA' ? (
-              <div className="grid grid-cols-2 gap-4">
-                <Field
-                  label="Parcelas"
-                  error={shown('installments')}
-                  hint={draft.sourceType === 'cartao' ? undefined : 'Só no cartão.'}
-                >
-                  {(props) => (
-                    <Select
-                      {...props}
-                      invalid={shown('installments') !== undefined}
-                      disabled={
-                        draft.sourceType !== 'cartao' ||
-                        draft.splitSource !== '' ||
-                        editing !== undefined
-                      }
-                      options={INSTALLMENT_OPTIONS}
-                      value={draft.installments}
-                      onChange={(e) => set({ installments: e.target.value })}
-                    />
-                  )}
-                </Field>
-                <Field
-                  label="Divisão"
-                  error={shown('splitSource')}
-                  hint={
-                    draft.splitSource === ''
-                      ? 'Opcional: parte em outra conta ou cartão.'
-                      : undefined
-                  }
-                >
-                  {(props) => (
-                    <Select
-                      {...props}
-                      invalid={shown('splitSource') !== undefined}
-                      placeholder="Não dividir"
-                      options={payWith
-                        .filter(
-                          (option) =>
-                            option.id !== `${draft.sourceType}:${draft.accountId}`,
-                        )
-                        .map((option) => ({
-                          id: option.id,
-                          name: `Dividir com ${option.name}`,
-                        }))}
-                      value={draft.splitSource}
-                      onChange={(e) =>
-                        set({
-                          splitSource: e.target.value,
-                          ...(e.target.value === ''
-                            ? { splitAmount: '' }
-                            : { installments: '1' }),
-                        })
-                      }
-                    />
-                  )}
-                </Field>
-              </div>
-            ) : null}
-            {draft.kind === 'DESPESA' && draft.splitSource !== '' ? (
-              <Field
-                label={`Parte em ${payWith.find((o) => o.id === draft.splitSource)?.name ?? 'outra origem'} (R$)`}
-                error={shown('splitAmount')}
-                hint="O resto sai da primeira origem."
-              >
-                {(props) => (
-                  <MoneyInput
-                    {...props}
-                    symbol=""
-                    invalid={shown('splitAmount') !== undefined}
-                    value={draft.splitAmount}
-                    onChange={(e) => set({ splitAmount: e.target.value })}
+          ) : null}
+          {transfer ? (
+            <Field label="Descrição" error={shown('description')}>
+              {(props) => (
+                <Input
+                  {...props}
+                  invalid={shown('description') !== undefined}
+                  value={draft.description}
+                  placeholder="Transferência entre contas"
+                  onChange={(e) => set({ description: e.target.value })}
+                />
+              )}
+            </Field>
+          ) : null}
+          {isPlannable(draft.kind) ? (
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                {editing === undefined ? (
+                  <Toggle
+                    label="Repetir todo mês"
+                    checked={draft.repeat}
+                    disabled={draft.undated}
+                    onChange={(repeat) => set({ repeat })}
                   />
+                ) : (
+                  <span />
                 )}
-              </Field>
-            ) : null}
-            {transfer ? (
-              <Field label="Descrição" error={shown('description')}>
-                {(props) => (
-                  <Input
-                    {...props}
-                    invalid={shown('description') !== undefined}
-                    value={draft.description}
-                    placeholder="Transferência entre contas"
-                    onChange={(e) => set({ description: e.target.value })}
-                  />
-                )}
-              </Field>
-            ) : null}
-            {isPlannable(draft.kind) ? (
-              <>
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  {editing === undefined ? (
-                    <Toggle
-                      label="Repetir todo mês"
-                      checked={draft.repeat}
-                      disabled={draft.undated}
-                      onChange={(repeat) => set({ repeat })}
-                    />
-                  ) : (
-                    <span />
-                  )}
-                  <span className="text-[0.8125rem] text-ink-2">
-                    Situação:{' '}
-                    <span className="font-semibold text-ink">
-                      {draft.undated
-                        ? 'Previsto sem data'
-                        : draft.planned
-                          ? 'Previsto'
-                          : 'Lançado'}
-                    </span>
+                <span className="text-[0.8125rem] text-ink-2">
+                  Situação:{' '}
+                  <span className="font-semibold text-ink">
+                    {draft.undated
+                      ? 'Previsto sem data'
+                      : draft.planned
+                        ? 'Previsto'
+                        : 'Lançado'}
                   </span>
-                </div>
-                <NoteField value={draft.note} onChange={(note) => set({ note })} />
-              </>
-            ) : null}
-          </>
-        )}
+                </span>
+              </div>
+              <NoteField value={draft.note} onChange={(note) => set({ note })} />
+            </>
+          ) : null}
+        </>
         {effect === null ? null : (
           <EffectTable
             rows={previewRows(

@@ -11,8 +11,8 @@
 export const FIN_KINDS = ['receita', 'despesa'] as const;
 export type FinKind = (typeof FIN_KINDS)[number];
 
-/** O recorrente também pode ser Aporte (LIV-11): gera previsto de aporte, não lançamento. */
-export const FIN_RECURRING_KINDS = ['receita', 'despesa', 'aporte'] as const;
+/** Transferência recorrente: conta → conta, sem categoria; gera a transferência do mês. */
+export const FIN_RECURRING_KINDS = ['receita', 'despesa', 'transferencia'] as const;
 export type FinRecurringKind = (typeof FIN_RECURRING_KINDS)[number];
 
 export const FIN_ACCOUNT_TYPES = ['corrente', 'poupanca', 'carteira'] as const;
@@ -163,8 +163,8 @@ export type FinMovement = {
   readonly description: string;
   readonly note: string | null;
   readonly transfer_id: string | null;
-  /** Liga as pernas que nasceram juntas (perna financeira e perna de posição). */
-  readonly event_id?: string | null | undefined;
+  /** A transferência gerada por um recorrente (as duas pernas levam o vínculo). */
+  readonly recurring_id?: string | null | undefined;
 };
 
 /** Item que só existe na fatura (RN-46). `amount` é sempre positivo; o tipo diz se soma ou abate. */

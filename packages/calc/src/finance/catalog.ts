@@ -578,6 +578,58 @@ export type RecurringInput = {
   readonly active?: boolean | undefined;
 };
 
+/** Transferência recorrente: conta → conta ativas e diferentes, sem categoria nem divisão. */
+const transferErrors = (
+  data: FinSnapshot,
+  input: RecurringInput,
+): readonly FinRuleError[] => {
+  const errors: FinRuleError[] = [];
+  const active = (id: string | null | undefined) => {
+    const account = id == null ? undefined : findAccount(data, id);
+    return account !== undefined && !account.archived;
+  };
+  if (input.source.type !== 'conta' || !active(input.source.id)) {
+    errors.push(
+      rule('RECURRING_SOURCE_INVALID', 'Escolha uma conta de origem ativa.', {
+        field: 'source',
+      }),
+    );
+  }
+  if (!active(input.to_account_id)) {
+    errors.push(
+      rule('RECURRING_DESTINATION_INVALID', 'Escolha uma conta de destino ativa.', {
+        field: 'to_account_id',
+      }),
+    );
+  } else if (input.to_account_id === input.source.id) {
+    errors.push(
+      rule('RECURRING_SAME_ACCOUNT', 'Origem e destino precisam ser contas diferentes.', {
+        field: 'to_account_id',
+      }),
+    );
+  }
+  if (input.category_id != null) {
+    errors.push(
+      rule('RECURRING_CATEGORY_NOT_ALLOWED', 'Transferência não tem categoria.', {
+        field: 'category_id',
+      }),
+    );
+  }
+  if (!validDay(input.day)) {
+    errors.push(
+      rule('RECURRING_DAY_INVALID', 'Informe um dia de 1 a 31.', { field: 'day' }),
+    );
+  }
+  if (!positiveMoney(input.amount)) {
+    errors.push(
+      rule('RECURRING_AMOUNT_INVALID', 'Informe um valor maior que zero.', {
+        field: 'amount',
+      }),
+    );
+  }
+  return errors;
+};
+
 export const validateRecurring = (
   data: FinSnapshot,
   input: RecurringInput,

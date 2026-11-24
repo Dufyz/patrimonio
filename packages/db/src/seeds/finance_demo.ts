@@ -72,7 +72,7 @@ export const withUuids = (data: FinSnapshot): FinSnapshot => ({
     id: uid(r.id),
     account_id: uid(r.account_id),
     transfer_id: maybe(r.transfer_id),
-    event_id: maybe(r.event_id ?? null),
+    recurring_id: maybe(r.recurring_id ?? null),
   })),
   card_items: data.card_items.map((r) => ({
     ...r,

@@ -74,28 +74,45 @@ describe('NewEntryModal', () => {
     });
   });
 
-  it('recusa data futura inline e não grava', async () => {
-    const fetchMock = vi.fn(
-      async (_url: string, _init?: RequestInit) =>
-        new Response(JSON.stringify(categories), { status: 200 }),
+  it('transferência com data futura grava como prevista', async () => {
+    const calls: { url: string; init: RequestInit | undefined }[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        calls.push({ url, init });
+        return new Response(
+          JSON.stringify(url.includes('categories') ? categories : effect),
+          { status: 200 },
+        );
+      }),
     );
-    vi.stubGlobal('fetch', fetchMock);
+    const onSaved = vi.fn();
     render(
       <PreferencesProvider>
         <NewEntryModal
           today="2026-11-13"
-          accounts={[{ id: 'a1', name: 'Nubank' }]}
-          onSaved={() => undefined}
+          accounts={[
+            { id: 'a1', name: 'Nubank' },
+            { id: 'a2', name: 'Itaú' },
+          ]}
+          context={{ accountId: 'a1' }}
+          initialKind="TRANSFERENCIA"
+          onSaved={onSaved}
           onClose={() => undefined}
         />
       </PreferencesProvider>,
     );
     fireEvent.change(screen.getByLabelText('Data'), { target: { value: '2026-12-01' } });
-    fireEvent.click(screen.getByRole('button', { name: /Lançar/ }));
-    await waitFor(() =>
-      expect(screen.getByText(/Data futura não é lançamento/)).toBeTruthy(),
+    fireEvent.change(screen.getByLabelText('Valor'), { target: { value: '89,50' } });
+    fireEvent.change(screen.getByLabelText('Para'), { target: { value: 'a2' } });
+    expect(screen.getByText(/Data futura: fica prevista/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Prever transferência/ }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    const post = calls.find(
+      (c) => c.init?.method === 'POST' && !c.url.includes('preview'),
     );
-    expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false);
+    expect(post?.url).toBe('/api/finance/transfers');
+    expect(JSON.parse(String(post?.init?.body))).toMatchObject({ date: '2026-12-01' });
   });
 
   it('transferência grava em /transfers sem categoria', async () => {

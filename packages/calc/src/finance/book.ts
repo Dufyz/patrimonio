@@ -98,11 +98,13 @@ export const bookRows = (data: FinSnapshot, today: string): readonly BookRow[] =
       id: out.transfer_id ?? out.id,
       kind: 'TRANSFERENCIA',
       date: out.date,
-      situation: 'lancado',
+      situation: byDate(out.date),
       description: out.description,
       amount: money(dec(out.amount).abs()),
       account_id: out.account_id,
       to_account_id: entrance?.account_id ?? null,
+      recurring_id: out.recurring_id ?? null,
+      note: out.note,
     });
   }
 
@@ -599,11 +601,9 @@ export const flowSeries = (
       month,
       receitas: totals.receitas,
       despesas: totals.despesas,
-      aportes: totals.aportes,
       projetado: {
         receitas: totals.projetado.receitas,
         despesas: totals.projetado.despesas,
-        aportes: totals.projetado.aportes,
       },
     };
   });

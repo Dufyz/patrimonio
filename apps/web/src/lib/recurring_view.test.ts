@@ -39,22 +39,29 @@ describe('Recorrentes (REC-01/02)', () => {
     item({ id: 'r', kind: 'receita', amount: '8000.00', category_id: 'c2' }),
     item({ id: 'd1', amount: '1200.00' }),
     item({ id: 'd2', amount: '300.00', active: false }),
-    item({
-      id: 'ap',
-      kind: 'aporte',
-      amount: '2000.00',
-      category_id: null,
-      portfolio_id: 'p1',
-    }),
   ];
 
-  it('resultado mensal = receitas − despesas − aportes, só dos ativos', () => {
-    expect(monthlyResult(items)).toBe('4800.00');
+  it('resultado mensal = receitas − despesas, só dos ativos', () => {
+    expect(monthlyResult(items)).toBe('6800.00');
+  });
+
+  it('transferência recorrente não entra no resultado mensal e filtra pelas duas contas', () => {
+    const transfer = item({
+      id: 't',
+      kind: 'transferencia',
+      category_id: null,
+      to_account_id: 'a2',
+      amount: '1400.00',
+    });
+    expect(monthlyResult([...items, transfer])).toBe('6800.00');
+    expect(
+      filterRecurrings([transfer], { ...EMPTY_RECURRING_FILTERS, sources: ['a2'] }),
+    ).toEqual([transfer]);
   });
 
   it('o total do bloco soma só os ativos e o resumo conta ativas e pausadas', () => {
     expect(activeTotal(items.filter((i) => i.kind === 'despesa'))).toBe('1200.00');
-    expect(summaryLabel(items)).toBe('3 ativas · 1 pausada');
+    expect(summaryLabel(items)).toBe('2 ativas · 1 pausada');
   });
 
   it('os pesos do bloco somam exatamente 1000 décimos e pausado não pesa', () => {

@@ -16,7 +16,7 @@ export const finMonth = z
   .string()
   .regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'use o formato AAAA-MM');
 export const finKind = z.enum(['receita', 'despesa']);
-export const finRecurringKind = z.enum(['receita', 'despesa', 'aporte']);
+export const finRecurringKind = z.enum(['receita', 'despesa', 'transferencia']);
 export const finSourceType = z.enum(['conta', 'cartao']);
 export const finEntryStatus = z.enum(['prevista', 'lancada']);
 export const finScope = z.enum(['esta', 'seguintes', 'todas']);
