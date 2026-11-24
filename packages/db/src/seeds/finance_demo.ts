@@ -50,10 +50,7 @@ export const withUuids = (data: FinSnapshot): FinSnapshot => ({
     id: uid(r.id),
     category_id: r.category_id === null ? null : uid(r.category_id),
     source: { ...r.source, id: uid(r.source.id) },
-    second_source:
-      r.second_source === null
-        ? null
-        : { ...r.second_source, id: uid(r.second_source.id) },
+    to_account_id: r.to_account_id == null ? null : uid(r.to_account_id),
   })),
   skips: data.skips.map((r) => ({ ...r, recurring_id: uid(r.recurring_id) })),
   entries: data.entries.map((r) => ({

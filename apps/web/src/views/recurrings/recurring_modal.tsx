@@ -86,41 +86,31 @@ export type RecurringErrors = Partial<
 export const validateRecurring = (draft: Draft): RecurringErrors => {
   const errors: RecurringErrors = {};
   if (draft.name.trim() === '') errors.name = 'Informe o item.';
-  if (draft.kind !== 'aporte' && draft.categoryId === '')
-    errors.category = 'Escolha a categoria.';
-  if (draft.kind === 'aporte' && draft.portfolioId === '')
-    errors.portfolio = 'Escolha a carteira.';
-  if (draft.source === '') errors.source = 'Escolha a conta ou o cartão.';
+  if (draft.kind === 'transferencia') {
+    if (draft.source === '') errors.source = 'Escolha a conta de origem.';
+    if (draft.toAccount === '') errors.toAccount = 'Escolha a conta de destino.';
+    else if (draft.toAccount === draft.source)
+      errors.toAccount = 'Origem e destino precisam ser contas diferentes.';
+  } else {
+    if (draft.categoryId === '') errors.category = 'Escolha a categoria.';
+    if (draft.source === '') errors.source = 'Escolha a conta ou o cartão.';
+  }
   const day = Number(draft.day);
   if (!Number.isInteger(day) || day < 1 || day > 31) errors.day = 'Dia de 1 a 31.';
   if (!validAmount(draft.amount) || Number(normalize(draft.amount)) <= 0)
     errors.amount = 'Informe um valor maior que zero.';
-  if (draft.secondSource !== '') {
-    if (!validAmount(draft.coversUpTo) || Number(normalize(draft.coversUpTo)) <= 0)
-      errors.covers = 'Informe quanto a primeira fonte cobre.';
-    else if (Number(normalize(draft.coversUpTo)) >= Number(normalize(draft.amount)))
-      errors.covers = 'A primeira fonte deve cobrir menos que o valor total.';
-  }
   return errors;
 };
 
 export const toRecurringRequest = (draft: Draft): RecurringRequest => ({
   name: draft.name.trim(),
   kind: draft.kind,
-  category_id: draft.kind === 'aporte' ? null : draft.categoryId,
-  portfolio_id: draft.kind === 'aporte' ? draft.portfolioId : null,
-  asset_id: null,
+  category_id: draft.kind === 'transferencia' ? null : draft.categoryId,
   source: decode(draft.source) ?? { type: 'conta', id: '' },
-  second_source:
-    draft.kind === 'despesa' && draft.secondSource !== ''
-      ? decode(draft.secondSource)
-      : null,
-  covers_up_to:
-    draft.kind === 'despesa' && draft.secondSource !== ''
-      ? Number(normalize(draft.coversUpTo)).toFixed(2)
-      : null,
+  to_account_id:
+    draft.kind === 'transferencia' ? (decode(draft.toAccount)?.id ?? null) : null,
   day: Number(draft.day),
-  mode: draft.kind === 'aporte' ? 'manual' : draft.mode,
+  mode: draft.kind === 'transferencia' ? 'automatico' : draft.mode,
   amount: Number(normalize(draft.amount)).toFixed(2),
   note: draft.note.trim() === '' ? null : draft.note.trim(),
 });
@@ -129,10 +119,8 @@ const draftOf = (recurring: RecurringResource | undefined): Draft => ({
   name: recurring?.name ?? '',
   kind: recurring?.kind ?? 'despesa',
   categoryId: recurring?.category_id ?? '',
-  portfolioId: recurring?.portfolio_id ?? '',
   source: encode(recurring?.source ?? null),
-  secondSource: encode(recurring?.second_source ?? null),
-  coversUpTo: recurring?.covers_up_to?.replace('.', ',') ?? '',
+  toAccount: recurring?.to_account_id == null ? '' : `conta:${recurring.to_account_id}`,
   day: String(recurring?.day ?? 1),
   mode: recurring?.mode ?? 'manual',
   amount: recurring?.amount.replace('.', ',') ?? '',
@@ -232,10 +220,9 @@ export const RecurringModal = ({
                   ...d,
                   kind,
                   categoryId: '',
-                  secondSource: '',
+                  toAccount: kind === 'transferencia' ? d.toAccount : '',
                   source:
-                    kind === 'aporte' && d.source.startsWith('cartao:') ? '' : d.source,
-                  mode: kind === 'aporte' ? 'manual' : d.mode,
+                    kind !== 'despesa' && d.source.startsWith('cartao:') ? '' : d.source,
                 }));
               }}
             />

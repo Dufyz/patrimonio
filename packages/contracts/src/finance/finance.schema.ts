@@ -223,7 +223,7 @@ export const entryBody = z.object({
   date: dateOnly,
   category_id: uuid,
   amount: positiveDecimal,
-  payments: z.array(paymentBody).min(1).max(2),
+  payments: z.array(paymentBody).length(1),
   installments: z.number().int().min(1).max(24).optional(),
   status: finEntryStatus.optional(),
   note: z.string().trim().max(500).nullable().optional(),
@@ -377,7 +377,7 @@ export const confirmEntrySchema = z.object({
     .object({
       date: dateOnly.optional(),
       amount: positiveDecimal.optional(),
-      payments: z.array(paymentBody).min(1).max(2).optional(),
+      payments: z.array(paymentBody).length(1).optional(),
     })
     .default({}),
 });

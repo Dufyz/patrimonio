@@ -63,99 +63,36 @@ const validAmount = (value: string): boolean =>
   /^\d+(\.\d{1,2})?$/.test(value) && dec(value).gt(0);
 
 /**
- * Completa as partes do pagamento: com uma origem, ela leva o valor total; com
- * duas, informar uma parte completa a outra (RN-21). A divisão que não fecha
- * devolve `ENTRY_SPLIT_MISMATCH` com o quanto falta.
+ * O pagamento da movimentação: uma origem só, com o valor total. A divisão entre
+ * duas origens não existe mais — a parte de outra conta vira uma transferência.
  */
 export const resolvePayments = (
   draft: EntryDraft,
 ): Either<FinRuleError[], readonly ResolvedPayment[]> => {
   const totalAmount = validAmount(draft.amount) ? dec(draft.amount) : null;
-  const errors: FinRuleError[] = [];
-
-  if (draft.payments.length < 1 || draft.payments.length > 2) {
+  const [first] = draft.payments;
+  if (draft.payments.length !== 1 || first === undefined) {
     return failure([
-      rule('ENTRY_SOURCE_REQUIRED', 'Escolha a origem do pagamento (até duas).', {
+      rule('ENTRY_SOURCE_REQUIRED', 'Escolha uma origem do pagamento.', {
         field: 'payments',
       }),
     ]);
   }
   if (totalAmount === null) return success([]);
-
-  const [first, second] = draft.payments as readonly [
-    PaymentDraft,
-    PaymentDraft | undefined,
-  ];
-
-  if (second === undefined) {
-    if (first.amount !== undefined && !dec(first.amount).eq(totalAmount)) {
-      errors.push(
-        rule(
-          'ENTRY_SPLIT_MISMATCH',
-          'O valor da origem precisa ser igual ao valor do lançamento.',
-          {
-            field: 'payments',
-            details: { missing: money(totalAmount.minus(first.amount)) },
-          },
-        ),
-      );
-    }
-    return errors.length > 0
-      ? failure(errors)
-      : success([
-          {
-            source: { type: first.source_type, id: first.source_id },
-            amount: totalAmount,
-          },
-        ]);
-  }
-
-  if (first.source_type === second.source_type && first.source_id === second.source_id) {
-    return failure([
-      rule('ENTRY_SPLIT_SAME_SOURCE', 'As duas origens precisam ser diferentes.', {
-        field: 'payments',
-      }),
-    ]);
-  }
-
-  const a = first.amount === undefined ? null : dec(first.amount);
-  const b = second.amount === undefined ? null : dec(second.amount);
-  const firstAmount = a ?? (b === null ? null : totalAmount.minus(b));
-  const secondAmount = b ?? (a === null ? null : totalAmount.minus(a));
-
-  if (firstAmount === null || secondAmount === null) {
-    return failure([
-      rule('ENTRY_SPLIT_MISMATCH', 'Informe a parte de pelo menos uma das origens.', {
-        field: 'payments',
-        details: { missing: money(totalAmount) },
-      }),
-    ]);
-  }
-  if (firstAmount.lte(0) || secondAmount.lte(0)) {
+  if (first.amount !== undefined && !dec(first.amount).eq(totalAmount)) {
     return failure([
       rule(
-        'ENTRY_SPLIT_MISMATCH',
-        'Cada origem precisa cobrir uma parte maior que zero.',
+        'ENTRY_AMOUNT_MISMATCH',
+        'O valor da origem precisa ser igual ao valor da movimentação.',
         {
           field: 'payments',
-          details: { missing: money(totalAmount.minus(firstAmount).minus(secondAmount)) },
+          details: { missing: money(totalAmount.minus(first.amount)) },
         },
       ),
     ]);
   }
-  const missing = totalAmount.minus(firstAmount).minus(secondAmount);
-  if (!missing.eq(0)) {
-    return failure([
-      rule('ENTRY_SPLIT_MISMATCH', 'A soma das partes precisa ser igual ao valor.', {
-        field: 'payments',
-        details: { missing: money(missing) },
-      }),
-    ]);
-  }
-
   return success([
-    { source: { type: first.source_type, id: first.source_id }, amount: firstAmount },
-    { source: { type: second.source_type, id: second.source_id }, amount: secondAmount },
+    { source: { type: first.source_type, id: first.source_id }, amount: totalAmount },
   ]);
 };
 
@@ -268,13 +205,6 @@ export const validateEntryDraft = (
         }),
       );
     }
-  }
-  if (draft.kind === 'receita' && draft.payments.length > 1) {
-    errors.push(
-      rule('ENTRY_SPLIT_RECEITA', 'Só despesa pode ter duas origens.', {
-        field: 'payments',
-      }),
-    );
   }
 
   const count = draft.installments ?? 1;

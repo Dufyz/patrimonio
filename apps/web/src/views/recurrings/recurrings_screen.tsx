@@ -145,12 +145,12 @@ export const RecurringsScreen = (): React.ReactElement => {
   const month = new Date().toISOString().slice(0, 7);
 
   const pay = (item: RecurringResource): React.ReactNode =>
-    item.second_source === null ? (
-      sourceName(item.source.id)
-    ) : (
+    item.kind === 'transferencia' ? (
       <>
-        {sourceName(item.source.id)} + {sourceName(item.second_source.id)}
+        {sourceName(item.source.id)} → {sourceName(item.to_account_id ?? '')}
       </>
+    ) : (
+      sourceName(item.source.id)
     );
 
   const actions = (item: RecurringResource): React.ReactElement => (
@@ -241,8 +241,8 @@ export const RecurringsScreen = (): React.ReactElement => {
         (item.category_id !== null && filters.categoria.includes(item.category_id))) &&
       (filters.conta.length === 0 ||
         filters.conta.includes(`${item.source.type}:${item.source.id}`) ||
-        (item.second_source !== null &&
-          filters.conta.includes(`${item.second_source.type}:${item.second_source.id}`))),
+        (item.to_account_id != null &&
+          filters.conta.includes(`conta:${item.to_account_id}`))),
   );
 
   type Group = {

@@ -157,12 +157,9 @@ describe('CU-19 · excluir categoria em uso com destino', () => {
   });
 });
 
-describe('CU-21 · despesa em duas origens', () => {
-  it('conta uma vez em Despesas e cada conta cai pela sua parte', async () => {
-    const before = await get('/overview?month=2026-11');
-    const itau = await balanceOf('Itaú Unibanco');
-    const nubank = await balanceOf('Nubank Conta');
-    const body = {
+describe('CU-21 · despesa em duas origens (removida)', () => {
+  it('é recusada: a parte de outra conta vira uma transferência', async () => {
+    const response = await send('post', '/entries', {
       kind: 'despesa',
       description: 'Jantar em grupo',
       date: '2026-11-11',

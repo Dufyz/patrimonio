@@ -16,8 +16,6 @@ const recurring = (over: Record<string, unknown>) => ({
   portfolio_id: null,
   asset_id: null,
   source: { type: 'conta', id: 'a1' },
-  second_source: null,
-  covers_up_to: null,
   day: 5,
   mode: 'manual',
   amount: '100.00',

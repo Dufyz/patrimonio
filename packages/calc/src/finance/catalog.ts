@@ -345,9 +345,7 @@ export const accountUsage = (data: FinSnapshot, id: string): number =>
     e.payments.some((p) => p.source_type === 'conta' && p.source_id === id),
   ).length +
   data.recurrings.filter(
-    (r) =>
-      (r.source.type === 'conta' && r.source.id === id) ||
-      (r.second_source?.type === 'conta' && r.second_source.id === id),
+    (r) => (r.source.type === 'conta' && r.source.id === id) || r.to_account_id === id,
   ).length +
   data.cards.filter((card) => card.pay_account_id === id).length +
   data.invoice_payments.filter((payment) => payment.account_id === id).length +
@@ -479,11 +477,7 @@ export const cardUsage = (data: FinSnapshot, id: string): number =>
   ).length +
   data.card_items.filter((item) => item.card_id === id).length +
   data.invoice_payments.filter((payment) => payment.card_id === id).length +
-  data.recurrings.filter(
-    (r) =>
-      (r.source.type === 'cartao' && r.source.id === id) ||
-      (r.second_source?.type === 'cartao' && r.second_source.id === id),
-  ).length;
+  data.recurrings.filter((r) => r.source.type === 'cartao' && r.source.id === id).length;
 
 export const createCard = (
   data: FinSnapshot,
@@ -686,70 +680,19 @@ export const validateRecurring = (
     );
   }
 
-  if (input.second_source != null) {
-    if (input.kind === 'receita') {
-      errors.push(
-        rule('ENTRY_SPLIT_RECEITA', 'Só despesa pode ter duas origens.', {
-          field: 'second_source',
-        }),
-      );
-    }
-    if (!isActiveSource(data, input.second_source)) {
-      errors.push(
-        rule('RECURRING_SOURCE_INVALID', 'Escolha a segunda origem.', {
-          field: 'second_source',
-        }),
-      );
-    } else if (
-      input.second_source.type === input.source.type &&
-      input.second_source.id === input.source.id
-    ) {
-      errors.push(
-        rule('ENTRY_SPLIT_SAME_SOURCE', 'As duas origens precisam ser diferentes.', {
-          field: 'second_source',
-        }),
-      );
-    }
-    if (input.covers_up_to == null || !positiveMoney(input.covers_up_to)) {
-      errors.push(
-        rule('RECURRING_COVERS_INVALID', 'Informe quanto a primeira origem cobre.', {
-          field: 'covers_up_to',
-        }),
-      );
-    } else if (positiveMoney(input.amount) && dec(input.covers_up_to).gte(input.amount)) {
-      errors.push(
-        rule(
-          'RECURRING_COVERS_INVALID',
-          'A primeira origem precisa cobrir menos que o valor.',
-          {
-            field: 'covers_up_to',
-          },
-        ),
-      );
-    }
-  } else if (input.covers_up_to != null) {
-    errors.push(
-      rule('RECURRING_COVERS_INVALID', 'O limite só vale com duas origens.', {
-        field: 'covers_up_to',
-      }),
-    );
-  }
   return errors;
 };
 
 const recurringFields = (input: RecurringInput) => ({
   name: input.name.trim(),
   kind: input.kind,
-  category_id: input.kind === 'aporte' ? null : (input.category_id ?? null),
-  portfolio_id: input.kind === 'aporte' ? (input.portfolio_id ?? null) : null,
-  asset_id: input.kind === 'aporte' ? (input.asset_id ?? null) : null,
+  category_id: input.kind === 'transferencia' ? null : (input.category_id as string),
   source: input.source,
-  second_source: input.second_source ?? null,
-  covers_up_to:
-    input.second_source == null ? null : money(dec(input.covers_up_to ?? '0')),
+  to_account_id: input.kind === 'transferencia' ? (input.to_account_id ?? null) : null,
   note: input.note == null || input.note.trim() === '' ? null : input.note.trim(),
   day: input.day,
-  mode: input.mode,
+  // A transferência não tem "Lançar": conta no saldo no dia, sozinha.
+  mode: input.kind === 'transferencia' ? ('automatico' as const) : input.mode,
   amount: money(dec(input.amount)),
   active: input.active ?? true,
 });

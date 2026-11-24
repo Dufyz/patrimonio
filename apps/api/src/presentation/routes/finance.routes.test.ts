@@ -107,8 +107,8 @@ describe('lançamentos', () => {
     ).toBe(true);
   });
 
-  // QUA-04 · CE-04: mantido; reescalado no fixture como CU-21 (scenarios.routes.test.ts).
-  it('CE-04 · divisão que não fecha devolve ENTRY_SPLIT_MISMATCH com o que falta', async () => {
+  // CE-04 · a divisão entre duas origens foi removida: só uma origem por movimentação.
+  it('CE-04 · movimentação com duas origens é recusada', async () => {
     const response = await send('post', '/entries', {
       kind: 'despesa',
       description: 'Jantar',
@@ -116,13 +116,11 @@ describe('lançamentos', () => {
       category_id: ids['cat:Restaurantes'],
       amount: '100.00',
       payments: [
-        { source_type: 'conta', source_id: ids['acc:Itaú Corrente'], amount: '40.00' },
+        { source_type: 'conta', source_id: ids['acc:Itaú Corrente'], amount: '60.00' },
         { source_type: 'conta', source_id: ids['acc:Nubank Conta'], amount: '40.00' },
       ],
     });
-    expect(response.status).toBe(422);
-    expect(response.body.code).toBe('ENTRY_SPLIT_MISMATCH');
-    expect(response.body.details.missing).toBe('20.00');
+    expect(response.status).toBe(400);
   });
 
   // QUA-04 · CE-05: mantido; reescalado no fixture como CU-22. A compra é despesa do cartão (RN-U4) e nenhuma expectativa usa "Gasto livre".

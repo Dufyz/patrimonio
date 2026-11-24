@@ -230,8 +230,6 @@
           "type": "conta",
           "id": "itau-corrente"
         },
-        "second_source": null,
-        "covers_up_to": null,
         "day": 5,
         "mode": "automatico",
         "amount": "14200.00",
@@ -247,8 +245,6 @@
           "type": "conta",
           "id": "itau-corrente"
         },
-        "second_source": null,
-        "covers_up_to": null,
         "day": 12,
         "mode": "manual",
         "amount": "1800.00",
@@ -264,8 +260,6 @@
           "type": "conta",
           "id": "itau-corrente"
         },
-        "second_source": null,
-        "covers_up_to": null,
         "day": 15,
         "mode": "manual",
         "amount": "350.00",
@@ -281,8 +275,6 @@
           "type": "conta",
           "id": "itau-corrente"
         },
-        "second_source": null,
-        "covers_up_to": null,
         "day": 5,
         "mode": "automatico",
         "amount": "612.00",
@@ -298,8 +290,6 @@
           "type": "conta",
           "id": "itau-corrente"
         },
-        "second_source": null,
-        "covers_up_to": null,
         "day": 5,
         "mode": "automatico",
         "amount": "189.90",
@@ -315,8 +305,6 @@
           "type": "conta",
           "id": "itau-corrente"
         },
-        "second_source": null,
-        "covers_up_to": null,
         "day": 10,
         "mode": "automatico",
         "amount": "3200.00",
@@ -332,8 +320,6 @@
           "type": "cartao",
           "id": "itau-visa"
         },
-        "second_source": null,
-        "covers_up_to": null,
         "day": 10,
         "mode": "automatico",
         "amount": "103.90",
@@ -349,8 +335,6 @@
           "type": "conta",
           "id": "itau-corrente"
         },
-        "second_source": null,
-        "covers_up_to": null,
         "day": 15,
         "mode": "automatico",
         "amount": "454.00",
@@ -366,8 +350,6 @@
           "type": "conta",
           "id": "itau-corrente"
         },
-        "second_source": null,
-        "covers_up_to": null,
         "day": 15,
         "mode": "automatico",
         "amount": "50.00",
@@ -383,11 +365,6 @@
           "type": "conta",
           "id": "flex"
         },
-        "second_source": {
-          "type": "conta",
-          "id": "itau-corrente"
-        },
-        "covers_up_to": "150.00",
         "day": 17,
         "mode": "manual",
         "amount": "312.40",
@@ -403,8 +380,6 @@
           "type": "cartao",
           "id": "itau-visa"
         },
-        "second_source": null,
-        "covers_up_to": null,
         "day": 20,
         "mode": "automatico",
         "amount": "55.90",
@@ -420,8 +395,6 @@
           "type": "conta",
           "id": "itau-corrente"
         },
-        "second_source": null,
-        "covers_up_to": null,
         "day": 21,
         "mode": "manual",
         "amount": "4500.00",
@@ -437,8 +410,6 @@
           "type": "cartao",
           "id": "itau-visa"
         },
-        "second_source": null,
-        "covers_up_to": null,
         "day": 30,
         "mode": "automatico",
         "amount": "21.90",
@@ -454,8 +425,6 @@
           "type": "conta",
           "id": "nubank-conta"
         },
-        "second_source": null,
-        "covers_up_to": null,
         "day": 31,
         "mode": "manual",
         "amount": "4700.00",
@@ -471,8 +440,6 @@
           "type": "conta",
           "id": "itau-corrente"
         },
-        "second_source": null,
-        "covers_up_to": null,
         "day": 31,
         "mode": "manual",
         "amount": "2150.00",
@@ -488,8 +455,6 @@
           "type": "cartao",
           "id": "itau-visa"
         },
-        "second_source": null,
-        "covers_up_to": null,
         "day": 12,
         "mode": "manual",
         "amount": "1180.00",

@@ -174,7 +174,7 @@ describe('corpos das escritas respeitam o contrato da API', () => {
     ]);
   });
 
-  it('lançamento dividido em duas origens', async () => {
+  it('movimentação dividido em duas origens', async () => {
     const draft = {
       ...emptyEntryDraft(today),
       description: 'Jantar',

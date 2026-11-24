@@ -54,10 +54,6 @@ export type Draft = {
   readonly sourceType: 'conta' | 'cartao';
   /** Despesa no cartão: número de parcelas, de 1 a 24. */
   readonly installments: string;
-  /** Despesa: a segunda origem (`conta:<id>` ou `cartao:<id>`); vazio é não dividir. */
-  readonly splitSource: string;
-  /** O quanto sai da segunda origem; o resto sai da primeira. */
-  readonly splitAmount: string;
   /** Receita e despesa novas: cria também o recorrente do mesmo item. */
   readonly repeat: boolean;
   /** Previsto que ainda não tem data (fica fora de período e de totais). */
@@ -93,20 +89,6 @@ export const newDraft = (
   cardId: context.cardId ?? '',
   month: '',
   categoryId: '',
-  portfolioId: context.portfolioId ?? '',
-  institutionId: '',
-  asset: null,
-  quantity: '',
-  unitPrice: '',
-  fees: '',
-  linkExpense: false,
-  payoutKind: 'dividend',
-  recordDate: '',
-  tax: '',
-  eventKind: 'split',
-  ratioFrom: '1',
-  ratioTo: '2',
-  recurringId: '',
   planned: false,
   note: '',
   sourceType:
@@ -185,20 +167,8 @@ export const validateDraft = (draft: Draft): DraftErrors => {
     const count = Number(draft.installments);
     if (!Number.isInteger(count) || count < 1 || count > 24) {
       errors.installments = 'De 1 a 24 parcelas.';
-    } else if (count > 1 && (draft.sourceType !== 'cartao' || draft.splitSource !== '')) {
-      errors.installments = 'Só compra no cartão, de uma origem, é parcelada.';
-    }
-    if (draft.splitSource !== '') {
-      if (draft.splitSource === `${draft.sourceType}:${draft.accountId}`) {
-        errors.splitSource = 'A segunda origem precisa ser outra.';
-      } else if (!positive(draft.splitAmount)) {
-        errors.splitAmount = 'Informe quanto sai da segunda origem.';
-      } else if (
-        positive(draft.amount) &&
-        compareDecimal(decimal(draft.splitAmount), decimal(draft.amount)) >= 0
-      ) {
-        errors.splitAmount = 'A parte tem de ser menor que o valor total.';
-      }
+    } else if (count > 1 && draft.sourceType !== 'cartao') {
+      errors.installments = 'Só compra no cartão é parcelada.';
     }
   }
   return errors;

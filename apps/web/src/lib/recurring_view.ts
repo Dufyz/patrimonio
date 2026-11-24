@@ -80,9 +80,7 @@ export const filterRecurrings = (
       return false;
     if (
       filters.sources.length > 0 &&
-      !filters.sources.some(
-        (id) => item.source.id === id || item.second_source?.id === id,
-      )
+      !filters.sources.some((id) => item.source.id === id || item.to_account_id === id)
     )
       return false;
     if (

@@ -15,7 +15,7 @@ const MADE = {
 };
 const RULE = {
   description:
-    'Regra de negócio violada: o corpo traz `code` estável (`ENTRY_SPLIT_MISMATCH`, `INSTALLMENT_SCOPE_REQUIRED`, `INVOICE_OVERPAYMENT`…).',
+    'Regra de negócio violada: o corpo traz `code` estável (`ENTRY_AMOUNT_MISMATCH`, `INSTALLMENT_SCOPE_REQUIRED`, `INVOICE_OVERPAYMENT`…).',
   schema: c.finErrorResponseSchema,
 };
 const MISSING = { description: 'Não encontrado.', schema: c.finErrorResponseSchema };

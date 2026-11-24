@@ -20,14 +20,9 @@ export type RecurringRequest = {
   readonly name: string;
   readonly kind: RecurringKind;
   readonly category_id: string | null;
-  readonly portfolio_id: string | null;
-  readonly asset_id: string | null;
   readonly source: { readonly type: 'conta' | 'cartao'; readonly id: string };
-  readonly second_source: {
-    readonly type: 'conta' | 'cartao';
-    readonly id: string;
-  } | null;
-  readonly covers_up_to: string | null;
+  /** Só transferência: a conta de destino. */
+  readonly to_account_id?: string | null;
   readonly note?: string | null;
   readonly day: number;
   readonly mode: 'manual' | 'automatico';

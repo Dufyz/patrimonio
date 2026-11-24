@@ -35,7 +35,7 @@ const SNAPSHOT_JSON = `jsonb_build_object(
         'opening_amount', t.opening_amount::TEXT) ORDER BY t.name), '[]') FROM fin_account t),
     'cards', (SELECT COALESCE(jsonb_agg(to_jsonb(t) || jsonb_build_object('limit_amount', t.limit_amount::TEXT) ORDER BY t.name), '[]') FROM fin_card t),
     'recurrings', (SELECT COALESCE(jsonb_agg(to_jsonb(t) || jsonb_build_object(
-        'amount', t.amount::TEXT, 'covers_up_to', t.covers_up_to::TEXT) ORDER BY t.day, t.name), '[]') FROM fin_recurring t),
+        'amount', t.amount::TEXT) ORDER BY t.day, t.name), '[]') FROM fin_recurring t),
     'skips', (SELECT COALESCE(jsonb_agg(to_jsonb(t)), '[]') FROM fin_recurring_skip t),
     'movements', (SELECT COALESCE(jsonb_agg(to_jsonb(t) || jsonb_build_object('amount', t.amount::TEXT) ORDER BY t.date, t.id), '[]') FROM fin_movement t),
     'card_items', (SELECT COALESCE(jsonb_agg(to_jsonb(t) || jsonb_build_object('amount', t.amount::TEXT) ORDER BY t.purchase_date, t.id), '[]') FROM fin_card_item t),
@@ -125,14 +125,8 @@ export const parseSnapshot = (raw: Record<string, Row[]>): FinSnapshot => ({
     name: r['name'] as string,
     kind: low(r['kind'] as string) as FinRecurring['kind'],
     category_id: (r['category_id'] as string | null) ?? null,
-    portfolio_id: (r['portfolio_id'] as string | null) ?? null,
-    asset_id: (r['asset_id'] as string | null) ?? null,
     source: source(r['source_type'], r['source_id']),
-    second_source:
-      r['second_source_id'] === null
-        ? null
-        : source(r['second_source_type'], r['second_source_id']),
-    covers_up_to: (r['covers_up_to'] as string | null) ?? null,
+    to_account_id: (r['to_account_id'] as string | null) ?? null,
     note: (r['note'] as string | null) ?? null,
     day: r['day'] as number,
     mode: low(r['mode'] as string) as FinRecurring['mode'],
@@ -344,14 +338,9 @@ export const createFinanceRepository = (sql: Connection): FinanceRepository => (
           name: r.name,
           kind: up(r.kind),
           category_id: r.category_id,
-          portfolio_id: r.portfolio_id ?? null,
-          asset_id: r.asset_id ?? null,
           source_type: up(r.source.type),
           source_id: r.source.id,
-          split: r.second_source !== null,
-          second_source_type: up(r.second_source?.type ?? null),
-          second_source_id: r.second_source?.id ?? null,
-          covers_up_to: r.covers_up_to,
+          to_account_id: r.to_account_id ?? null,
           note: r.note ?? null,
           day: r.day,
           mode: up(r.mode),
@@ -362,10 +351,8 @@ export const createFinanceRepository = (sql: Connection): FinanceRepository => (
         const out = await sql`
           INSERT INTO fin_recurring ${sql(rows)}
           ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, kind = EXCLUDED.kind, category_id = EXCLUDED.category_id,
-            portfolio_id = EXCLUDED.portfolio_id, asset_id = EXCLUDED.asset_id,
-            source_type = EXCLUDED.source_type, source_id = EXCLUDED.source_id, split = EXCLUDED.split,
-            second_source_type = EXCLUDED.second_source_type, second_source_id = EXCLUDED.second_source_id,
-            covers_up_to = EXCLUDED.covers_up_to, note = EXCLUDED.note, day = EXCLUDED.day, mode = EXCLUDED.mode, amount = EXCLUDED.amount,
+            source_type = EXCLUDED.source_type, source_id = EXCLUDED.source_id,
+            to_account_id = EXCLUDED.to_account_id, note = EXCLUDED.note, day = EXCLUDED.day, mode = EXCLUDED.mode, amount = EXCLUDED.amount,
             active = EXCLUDED.active, version = fin_recurring.version + 1
             WHERE fin_recurring.version = EXCLUDED.version
           RETURNING id`;

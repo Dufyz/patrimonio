@@ -471,8 +471,6 @@ export const commands = {
               kind: r.kind,
               category_id: replacementId,
               source: r.source,
-              second_source: r.second_source,
-              covers_up_to: r.covers_up_to,
               day: r.day,
               mode: r.mode,
               amount: r.amount,

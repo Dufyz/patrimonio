@@ -66,8 +66,6 @@ const recurring = (r: EntryRawRecurring): Recurring => ({
   kind: r.kind,
   categoryId: r.category_id,
   sourceId: r.source.id,
-  ...(r.second_source === null ? {} : { secondSourceId: r.second_source.id }),
-  ...(r.covers_up_to === null ? {} : { coversUpTo: decimalToCents(r.covers_up_to) }),
   day: r.day,
   mode: r.mode === 'automatico' ? 'automatico' : 'manual',
   cents: decimalToCents(r.amount),

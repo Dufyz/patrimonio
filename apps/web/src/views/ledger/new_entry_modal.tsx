@@ -46,37 +46,7 @@ import { createRecurring, skipRecurringMonth } from '../../api/recurrings.js';
 import { FormShell } from '../entry/form_shell.js';
 import { usePreview } from '../entry/hooks.js';
 import { DatePicker } from '../../components/date_picker.js';
-
-const NOTICE: Partial<Record<ModalKind, React.ReactNode>> = {
-  APORTE: (
-    <>
-      Patrimônio total: <strong>não muda</strong>. Sai da conta como despesa financeira e
-      entra na carteira.
-    </>
-  ),
-  RESGATE: (
-    <>
-      Patrimônio total: <strong>não muda</strong> pelo resgate. Se pagar uma despesa, ela
-      é lançada junto e o patrimônio cai.
-    </>
-  ),
-  PROVENTO:
-    'Provento é rendimento, não receita: entra na conta mas fica fora de Receitas e do saldo do mês.',
-  EVENTO: 'Sem valor e sem efeito no aportado: mantém o preço médio e não é venda.',
-};
-
-/**
- * Aporte, resgate, provento e evento são transações de posição: o modal de
- * movimentação entrega para o formulário de investimento de Posições, que é o
- * formulário completo (ativo, liquidação, taxas, efeito na posição) e também
- * move a conta. Um formulário só para cada coisa.
- */
-const POSITION_TAB: Partial<Record<ModalKind, EntryTab>> = {
-  APORTE: 'buy',
-  RESGATE: 'sell',
-  PROVENTO: 'payout',
-  EVENTO: 'event',
-};
+import { normalizeMoney } from '../../lib/money_mask.js';
 
 const INSTALLMENT_OPTIONS = Array.from({ length: 24 }, (_, index) => ({
   id: String(index + 1),
