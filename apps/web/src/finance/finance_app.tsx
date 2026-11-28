@@ -1,58 +1,33 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router';
+import { Outlet, Route, useLocation } from 'react-router';
 
 import { FinancePeriodProvider, useFinancePeriod } from './components/period_provider.js';
 
-import {
-  DetailSkeleton,
-  OverviewSkeleton,
-  TableScreenSkeleton,
-} from './components/screen_skeletons.js';
+import { OverviewSkeleton, TableScreenSkeleton } from './components/screen_skeletons.js';
 import { PanelError } from './components/states.js';
 import { syncRecurring } from './domain/recurring.js';
+import { setTodayOverride, todayFromSearch } from './lib/clock.js';
+import type { FinanceStore } from './store/finance_store.js';
 import {
   createRemoteFinanceStore,
   FinanceStoreProvider,
   useFinanceStatus,
   useFinanceStore,
 } from './store/finance_store.js';
-import type { FinanceStore } from './store/finance_store.js';
-import { setTodayOverride, todayFromSearch } from './lib/clock.js';
 
-/** FIN-001 · As rotas de Finanças, sob `/financas`. Cada tela chega por conta própria, com o esqueleto dela. */
-const OverviewScreen = lazy(() =>
+/** As telas de fluxo chegam por conta própria, com o esqueleto de cada uma. */
+export const FinanceOverview = lazy(() =>
   import('./screens/overview_screen.js').then((module) => ({
     default: module.OverviewScreen,
   })),
 );
-const CardScreen = lazy(() =>
-  import('./screens/card_screen.js').then((module) => ({ default: module.CardScreen })),
-);
-const CardsScreen = lazy(() =>
-  import('./screens/cards_screen.js').then((module) => ({ default: module.CardsScreen })),
-);
-const AccountsScreen = lazy(() =>
-  import('./screens/accounts_screen.js').then((module) => ({
-    default: module.AccountsScreen,
-  })),
-);
-const StatementScreen = lazy(() =>
-  import('./screens/statement_screen.js').then((module) => ({
-    default: module.StatementScreen,
-  })),
-);
-const EntriesScreen = lazy(() =>
-  import('./screens/entries_screen.js').then((module) => ({
-    default: module.EntriesScreen,
-  })),
-);
 const RecurringsScreen = lazy(() =>
-  import('./screens/recurrings_screen.js').then((module) => ({
+  import('../views/recurrings/recurrings_screen.js').then((module) => ({
     default: module.RecurringsScreen,
   })),
 );
 const CategoriesScreen = lazy(() =>
-  import('./screens/categories_screen.js').then((module) => ({
+  import('../views/categories/categories_screen.js').then((module) => ({
     default: module.CategoriesScreen,
   })),
 );
@@ -117,7 +92,11 @@ export const StatusGate = ({ children }: { readonly children: React.ReactNode })
           className="mx-6 mt-4 flex items-center justify-between gap-4 rounded-panel border border-negative/40 bg-panel px-4 py-2 text-[0.8125rem]"
         >
           <span>{status.error}</span>
-          <button type="button" className="underline" onClick={store.dismissError}>
+          <button
+            type="button"
+            className="cursor-pointer underline"
+            onClick={store.dismissError}
+          >
             Dispensar
           </button>
         </div>
@@ -129,7 +108,7 @@ export const StatusGate = ({ children }: { readonly children: React.ReactNode })
 
 /**
  * O dono dos dados de Finanças: a foto do servidor, o período e o "hoje". Mora
- * na casca, acima de tudo: Geral, Finanças e a busca global leem do mesmo lugar,
+ * na casca, acima de tudo: Finanças e a busca global leem do mesmo lugar,
  * e é por isso que o mesmo número aparece igual em todas (RN-70) sem ler o
  * servidor duas vezes. Quem espera a primeira foto é `StatusGate`.
  */
@@ -152,107 +131,34 @@ export const FinanceProviders = ({
   );
 };
 
-/** As telas de Finanças, que esperam os provedores acima. */
-export const FinanceRoutes = (): React.ReactElement => {
-  return (
-    <>
-      <Routes>
-        <Route path="/" element={<Navigate to="visao-geral" replace />} />
-        <Route
-          path="visao-geral"
-          element={
-            <Suspense fallback={<OverviewSkeleton />}>
-              <OverviewScreen />
-            </Suspense>
-          }
-        />
-        <Route
-          path="lancamentos"
-          element={
-            <Suspense
-              fallback={<TableScreenSkeleton label="Carregando Lançamentos" stats={4} />}
-            >
-              <EntriesScreen />
-            </Suspense>
-          }
-        />
-        <Route
-          path="contas"
-          element={
-            <Suspense
-              fallback={
-                <TableScreenSkeleton label="Carregando Contas" stats={3} rows={5} />
-              }
-            >
-              <AccountsScreen />
-            </Suspense>
-          }
-        />
-        <Route
-          path="contas/:id"
-          element={
-            <Suspense fallback={<DetailSkeleton label="Carregando extrato" />}>
-              <StatementScreen />
-            </Suspense>
-          }
-        />
-        <Route
-          path="cartoes"
-          element={
-            <Suspense
-              fallback={
-                <TableScreenSkeleton label="Carregando Cartões" stats={3} rows={5} />
-              }
-            >
-              <CardsScreen />
-            </Suspense>
-          }
-        />
-        <Route
-          path="cartoes/:id"
-          element={
-            <Suspense fallback={<DetailSkeleton label="Carregando fatura" />}>
-              <CardScreen />
-            </Suspense>
-          }
-        />
-        <Route
-          path="recorrentes"
-          element={
-            <Suspense
-              fallback={<TableScreenSkeleton label="Carregando Recorrentes" stats={3} />}
-            >
-              <RecurringsScreen />
-            </Suspense>
-          }
-        />
-        <Route
-          path="categorias"
-          element={
-            <Suspense fallback={<TableScreenSkeleton label="Carregando Categorias" />}>
-              <CategoriesScreen />
-            </Suspense>
-          }
-        />
-        <Route path="*" element={<Navigate to="/financas/visao-geral" replace />} />
-      </Routes>
-    </>
-  );
-};
-
-export const FinanceApp = ({
-  store,
-}: {
-  readonly store?: FinanceStore | undefined;
-}): React.ReactElement => (
-  <FinanceProviders store={store}>
-    <StatusGate>
-      <FinanceRoutes />
-    </StatusGate>
-  </FinanceProviders>
+/**
+ * As telas de fluxo, com caminho absoluto (NAV-01), que esperam os provedores
+ * acima. A Visão geral é da raiz e vem de `FinanceOverview`.
+ */
+export const financeScreenRoutes = (
+  <>
+    <Route
+      path="/recorrentes"
+      element={
+        <Suspense
+          fallback={<TableScreenSkeleton label="Carregando Recorrentes" stats={3} />}
+        >
+          <RecurringsScreen />
+        </Suspense>
+      }
+    />
+    <Route
+      path="/categorias"
+      element={
+        <Suspense fallback={<TableScreenSkeleton label="Carregando Categorias" />}>
+          <CategoriesScreen />
+        </Suspense>
+      }
+    />
+  </>
 );
 
-/** O que Geral e Finanças têm em comum: os dados de Finanças. */
+/** O que as telas de Finanças têm em comum: os dados de Finanças. */
 export const FinanceHost = (): React.ReactElement => (
   <StatusGate>
     <Outlet />

@@ -15,19 +15,25 @@ export const SECTIONS = [
     icon: 'eye',
   },
   {
+    id: 'contas-e-cartoes',
+    group: 'Cadastros',
+    label: 'Contas e cartões',
+    icon: 'bank',
+  },
+  {
     id: 'carteiras',
-    group: 'Espaço',
+    group: 'Cadastros',
     label: 'Carteiras',
     icon: 'archive',
   },
   {
-    id: 'mercado',
+    id: 'dados-de-mercado',
     group: 'Dados',
     label: 'Dados de mercado',
     icon: 'swap',
   },
   {
-    id: 'backup',
+    id: 'dados-e-backup',
     group: 'Dados',
     label: 'Dados e backup',
     icon: 'arrow-right',
@@ -38,12 +44,16 @@ export type SectionId = (typeof SECTIONS)[number]['id'];
 
 export const DEFAULT_SECTION: SectionId = 'exibicao';
 
-export const isSectionId = (value: string | null): value is SectionId =>
+export const isSectionId = (value: string | null | undefined): value is SectionId =>
   SECTIONS.some((section) => section.id === value);
 
-/** A seção que a URL pede, ou a primeira. `?secao=` inválido não quebra a tela. */
-export const sectionFromParam = (value: string | null): SectionId =>
+/** A subtela que a rota pede, ou Exibição. Um caminho inválido não quebra a tela. */
+export const sectionFromParam = (value: string | null | undefined): SectionId =>
   isSectionId(value) ? value : DEFAULT_SECTION;
+
+/** CFG-01 · `/configuracoes/<subtela>`; Exibição, a primeira, é a raiz. */
+export const settingsPath = (section: SectionId): string =>
+  section === DEFAULT_SECTION ? '/configuracoes' : `/configuracoes/${section}`;
 
 export const plural = (count: number, one: string, many: string): string =>
   `${count} ${count === 1 ? one : many}`;
@@ -54,7 +64,7 @@ export const plural = (count: number, one: string, many: string): string =>
 
 /**
  * O que prende a exclusão, em palavras. Nulo quando nada prende — a tela então
- * não escreve nada, porque "0 lançamentos" numa linha não diz coisa alguma.
+ * não escreve nada, porque "0 movimentações" numa linha não diz coisa alguma.
  */
 export const portfolioHold = (blocking: {
   readonly transactions: number;
@@ -62,39 +72,12 @@ export const portfolioHold = (blocking: {
 }): string | null =>
   blocking.transactions === 0
     ? null
-    : `${plural(blocking.transactions, 'lançamento', 'lançamentos')} · ${plural(blocking.assets, 'ativo', 'ativos')}`;
-
-export const portfolioCount = (count: number): string =>
-  plural(count, 'carteira', 'carteiras');
+    : `${plural(blocking.transactions, 'movimentação', 'movimentações')} · ${plural(blocking.assets, 'ativo', 'ativos')}`;
 
 /* -------------------------------------------------------------------------- */
 /* Catálogos da carga inicial                                                 */
 
 type CatalogKey = MarketHealth['catalogs'][number]['key'];
-
-export const CATALOG_LABEL: Readonly<Record<CatalogKey, string>> = {
-  institutions: 'Instituições',
-  instruments: 'Instrumentos listados',
-  treasury: 'Tesouro Direto',
-  indices: 'Índices',
-  price_history: 'Histórico de preços',
-};
-
-/** Os catálogos na ordem em que a carga os executa. */
-export const CATALOG_ORDER: readonly CatalogKey[] = [
-  'institutions',
-  'instruments',
-  'treasury',
-  'indices',
-  'price_history',
-];
-
-export const orderedCatalogs = (
-  catalogs: MarketHealth['catalogs'],
-): MarketHealth['catalogs'] =>
-  [...catalogs].sort(
-    (a, b) => CATALOG_ORDER.indexOf(a.key) - CATALOG_ORDER.indexOf(b.key),
-  );
 
 export const hasDemoData = (demo: MarketHealth['demo']): boolean =>
   demo.portfolios + demo.assets + demo.institutions > 0;
@@ -122,17 +105,7 @@ const SOURCE_LABEL: Readonly<Record<string, string>> = {
   cotacoes: 'Cotações (IBOV/IFIX)',
 };
 
-const KIND_LABEL: Readonly<Record<string, string>> = {
-  quotes: 'Cotações',
-  indices: 'Índices',
-  treasury: 'Tesouro Direto',
-  backfill: 'Histórico de ativo',
-  cotahist: 'Carga inicial',
-  contract_check: 'Verificação de formato',
-};
-
 export const sourceLabel = (source: string): string => SOURCE_LABEL[source] ?? source;
-export const runKindLabel = (kind: string): string => KIND_LABEL[kind] ?? kind;
 
 type SourceStatus = MarketHealth['sources'][number]['status'];
 export type Tone = 'ok' | 'attention' | 'error' | 'neutral';
@@ -302,10 +275,23 @@ export type DataRow = {
  * app deixou de usar não aparece: só a última execução de cada tipo conta, e uma
  * linha antiga fica atrás da nova.
  */
+/** IBOV e IFIX são só referência de comparação: a falha deles avisa e não derruba o estado. */
+const AUXILIARY_SOURCE = 'cotacoes';
+
+export const auxiliaryFailures = (health: MarketHealth): readonly SourceHealth[] =>
+  health.sources.filter(
+    (source) => source.source === AUXILIARY_SOURCE && source.status === 'failing',
+  );
+
 export const currentDataRows = (health: MarketHealth): readonly DataRow[] =>
   DATA_KINDS.map(([kind, label]) => {
     const latest = health.sources
-      .filter((source) => source.kind === kind && source.last_run !== null)
+      .filter(
+        (source) =>
+          source.kind === kind &&
+          source.last_run !== null &&
+          source.source !== AUXILIARY_SOURCE,
+      )
       .sort(
         (a, b) =>
           Date.parse(b.last_run?.finished_at ?? '') -
@@ -346,9 +332,11 @@ export const dataSummary = (health: MarketHealth): DataSummary => {
     };
   }
 
-  const stale = rows.some(
-    (row) => row.health?.status === 'stale' || (row.health?.coverage.missing ?? 0) > 0,
-  );
+  const stale =
+    auxiliaryFailures(health).length > 0 ||
+    rows.some(
+      (row) => row.health?.status === 'stale' || (row.health?.coverage.missing ?? 0) > 0,
+    );
 
   return {
     tone: stale ? 'attention' : 'ok',
@@ -381,3 +369,23 @@ export const referenceLoadedAt = (health: MarketHealth): string | null => {
 
 export const referencePending = (health: MarketHealth): boolean =>
   health.catalogs.some((catalog) => catalog.state === 'pending');
+
+/** `5452595` → `5,2 MB`: o tamanho do arquivo cifrado, no que a pessoa lê. */
+export const formatBytes = (bytes: number): string => {
+  if (bytes < 1024) return `${bytes} B`;
+  const units = ['KB', 'MB', 'GB', 'TB'] as const;
+  let value = bytes / 1024;
+  let index = 0;
+  while (value >= 1024 && index < units.length - 1) {
+    value /= 1024;
+    index += 1;
+  }
+  return `${value.toFixed(1).replace('.', ',')} ${units[index]}`;
+};
+
+export const BACKUP_KIND_LABEL: Readonly<
+  Record<SettingsBackup['files'][number]['kind'], string>
+> = { daily: 'Diário', weekly: 'Semanal', monthly: 'Mensal', manual: 'Manual' };
+
+/** BKP-03 · A palavra que libera a restauração. */
+export const CONFIRMATION_WORD = 'RESTAURAR';

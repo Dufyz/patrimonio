@@ -4,7 +4,7 @@ import type { ImportKind, ImportRow } from './import_csv.js';
 
 /**
  * Lê o arquivo que "Exportar tudo → JSON" gera (`patrimonio-export-v1`) e o
- * devolve como as mesmas linhas da importação de CSV: o livro vira lançamentos,
+ * devolve como as mesmas linhas da importação de CSV: o livro vira movimentações,
  * e a gravação é a de sempre. Só o livro volta — cadastros derivados (posições,
  * patrimônio) se refazem a partir dele.
  *

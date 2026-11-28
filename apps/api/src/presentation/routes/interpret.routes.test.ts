@@ -68,7 +68,7 @@ describe('lançamento por texto', () => {
     const response = await interpretar('100 itub4 36,84');
 
     expect(response.body.interpretation.ambiguous).toBe(true);
-    expect(response.body.interpretation.missing).toContain('tipo do lançamento');
+    expect(response.body.interpretation.missing).toContain('tipo da movimentação');
 
     const extrato = await request(harness.app).get('/api/transactions');
     expect(extrato.body.total).toBe(0);

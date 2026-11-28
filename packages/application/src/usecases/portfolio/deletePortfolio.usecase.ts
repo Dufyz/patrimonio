@@ -10,6 +10,7 @@ import {
 } from '../../errors/app-error.js';
 import type { AppError } from '../../errors/app-error.js';
 import type { UnitOfWork } from '../../interfaces/unit-of-work.js';
+import { portfolioLock } from '../transaction/createTransaction.usecase.js';
 
 export type DeletePortfolioInput = {
   /** O nome digitado pelo usuário. Clicar não basta quando o estrago é anos. */
@@ -29,8 +30,8 @@ export type DeletePortfolioDeps = { readonly unitOfWork: UnitOfWork };
 
 /**
  * Excluir uma carteira é a operação mais destrutiva do cadastro: ou o conteúdo
- * muda de carteira — e aí o patrimônio total não muda, só a leitura por
- * propósito — ou o histórico some, e aí o patrimônio de todas as datas muda.
+ * muda de carteira — e aí o total investido não muda, só a leitura por
+ * propósito — ou o histórico some, e aí o valor de todas as datas muda.
  * As duas exigem digitar o nome.
  */
 export const deletePortfolio = (deps: DeletePortfolioDeps) =>
@@ -128,5 +129,6 @@ export const deletePortfolio = (deps: DeletePortfolioDeps) =>
           deleted_transactions: deleted,
         });
       },
+      { locks: [portfolioLock(id)] },
     );
   });

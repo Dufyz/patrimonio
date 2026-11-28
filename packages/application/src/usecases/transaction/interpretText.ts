@@ -188,7 +188,7 @@ export const interpretTransactionText = (
   }
 
   const missing: string[] = [];
-  if (kind === null) missing.push('tipo do lançamento');
+  if (kind === null) missing.push('tipo da movimentação');
   if (kind !== null && NEEDS_ASSET.has(kind) && ticker === null) missing.push('ativo');
   if (quantity === null) missing.push('quantidade');
   if (

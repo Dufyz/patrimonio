@@ -4,15 +4,15 @@ import { useEffect, useState } from 'react';
 import { previewCaixinhaRedemption, redeemCaixinha } from '../api/caixinha.js';
 import type { RedemptionBody } from '../api/caixinha.js';
 import { createTransaction } from '../api/entry.js';
-import { Money } from '../components/number.js';
+import { Money, MoneyChange } from '../components/number.js';
 import { Modal } from '../components/overlay.js';
-import { Button, Panel } from '../components/primitives.js';
+import { Button, Panel, Segmented } from '../components/primitives.js';
 import { SkeletonLines, SkeletonRegion } from '../components/skeleton.js';
 import { newAttemptKey, todayDateOnly } from '../lib/entry.js';
 import { parseAmountInput } from '../lib/positions.js';
 import { formatDate } from '../lib/overview.js';
 import type { Resource } from '../lib/use_resource.js';
-import { Field, Input, MoneyInput } from './entry/fields.js';
+import { Field, Input, MoneyInput, Toggle } from './entry/fields.js';
 
 /**
  * A caixinha na página do ativo (prancha 20).
@@ -28,6 +28,7 @@ import { Field, Input, MoneyInput } from './entry/fields.js';
 const RULE_LABELS = {
   oldest_first: 'o lote mais antigo primeiro',
   newest_first: 'o lote mais novo primeiro',
+  newest_without_iof: 'o lote mais novo sem IOF primeiro',
 } as const;
 
 /** Soma meses a uma data, sem passar do fim do mês (31/01 + 1 mês = 28/02). */
@@ -104,8 +105,8 @@ export const CaixinhaPanel = ({
       >
         {rule === null ? null : (
           <p className="border-b border-line bg-panel-2 px-4 py-2.5 text-[0.8125rem] text-ink-2 first-letter:uppercase">
-            {termsHint(asset)} · o resgate consome {RULE_LABELS[rule]} · IOF e IR
-            estimados como se o lote fosse resgatado hoje
+            {termsHint(asset)} · o resgate consome {RULE_LABELS[rule]} · IR estimados como
+            se o lote fosse resgatado hoje
           </p>
         )}
         {lots.state.kind === 'loading' ? (
@@ -116,7 +117,7 @@ export const CaixinhaPanel = ({
           <div role="alert" className="flex flex-col gap-3 px-4 py-3">
             <p className="text-sm text-negative">{lots.state.error.message}</p>
             <div>
-              <Button onClick={lots.reload}>Tentar de novo</Button>
+              <Button onClick={lots.reload}>Tentar novamente</Button>
             </div>
           </div>
         ) : lots.state.value === null ? null : (
@@ -166,20 +167,19 @@ const LotsTable = ({
   }
 
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full min-w-[52rem] text-[0.8125rem]">
+    <div>
+      <table className="w-full text-[0.8125rem]">
         <caption className="sr-only">Lotes abertos da caixinha</caption>
         <thead>
           <tr className="tabular text-label tracking-[0.06em] text-ink-3 uppercase">
             <th className="w-44 px-4 py-2 text-left font-medium">Aporte</th>
-            <th className="px-3 py-2 text-right font-medium">Dias</th>
+            <th className="px-3 py-2 text-right font-medium max-lg:hidden">Dias</th>
             <th className="px-3 py-2 text-left font-medium">Vencimento</th>
+            <th className="px-3 py-2 text-right font-medium max-xl:hidden">Principal</th>
             <th className="px-3 py-2 text-right font-medium">Valor bruto</th>
-            <th className="px-3 py-2 text-right font-medium">Valor líquido</th>
-            <th className="px-3 py-2 text-right font-medium">Valor investido</th>
-            <th className="px-3 py-2 text-right font-medium">Rendimento bruto</th>
-            <th className="px-3 py-2 text-right font-medium">IOF</th>
-            <th className="px-4 py-2 text-right font-medium">IR</th>
+            <th className="px-3 py-2 text-right font-medium max-lg:hidden">Rendimento</th>
+            <th className="px-3 py-2 text-right font-medium max-xl:hidden">Alíquota</th>
+            <th className="px-4 py-2 text-right font-medium">Líquido</th>
           </tr>
         </thead>
         <tbody>
@@ -194,7 +194,7 @@ const LotsTable = ({
                   </span>
                 )}
               </td>
-              <td className="tabular px-3 py-2.5 text-right text-ink-2">
+              <td className="tabular px-3 py-2.5 text-right text-ink-2 max-lg:hidden">
                 {lot.elapsed_days}
               </td>
               <td className="tabular px-3 py-2.5 whitespace-nowrap">
@@ -210,24 +210,20 @@ const LotsTable = ({
                   </>
                 )}
               </td>
-              <td className="px-3 py-2.5 text-right">
-                <Money value={lot.gross_value} />
-              </td>
-              <td className="px-3 py-2.5 text-right">
-                <Money value={lot.net_value} />
-              </td>
-              <td className="px-3 py-2.5 text-right">
+              <td className="px-3 py-2.5 text-right max-xl:hidden">
                 <Money value={lot.remaining} />
               </td>
               <td className="px-3 py-2.5 text-right">
-                <Money value={lot.accrued_interest} />
+                <Money value={lot.gross_value} />
               </td>
-              <td className="px-3 py-2.5 text-right text-ink-2">
-                <Money value={lot.iof_due} />
+              <td className="px-3 py-2.5 text-right max-lg:hidden">
+                <MoneyChange value={lot.accrued_interest} tone="neutral" />
               </td>
-              <td className="px-4 py-2.5 text-right text-ink-2">
-                <Money value={lot.tax_due} />
-                <span className="text-ink-3"> · {lot.tax_rate.replace('.', ',')}%</span>
+              <td className="tabular px-3 py-2.5 text-right text-ink-2 max-xl:hidden">
+                {lot.tax_rate.replace('.', ',')}%
+              </td>
+              <td className="px-4 py-2.5 text-right">
+                <Money value={lot.net_value} />
               </td>
             </tr>
           ))}
@@ -235,25 +231,20 @@ const LotsTable = ({
         <tfoot>
           <tr className="border-t border-line font-semibold">
             <td className="px-4 py-2.5">Total</td>
+            <td className="max-lg:hidden" />
             <td />
-            <td />
-            <td className="px-3 py-2.5 text-right">
-              <Money value={view.gross_value} />
-            </td>
-            <td className="px-3 py-2.5 text-right">
-              <Money value={view.net_value} />
-            </td>
-            <td className="px-3 py-2.5 text-right">
+            <td className="px-3 py-2.5 text-right max-xl:hidden">
               <Money value={view.principal} />
             </td>
             <td className="px-3 py-2.5 text-right">
-              <Money value={view.accrued_interest} />
+              <Money value={view.gross_value} />
             </td>
-            <td className="px-3 py-2.5 text-right text-ink-2">
-              <Money value={view.iof_due} />
+            <td className="px-3 py-2.5 text-right max-lg:hidden">
+              <MoneyChange value={view.accrued_interest} tone="neutral" />
             </td>
-            <td className="px-4 py-2.5 text-right text-ink-2">
-              <Money value={view.tax_due} />
+            <td className="max-xl:hidden" />
+            <td className="px-4 py-2.5 text-right">
+              <Money value={view.net_value} />
             </td>
           </tr>
         </tfoot>
@@ -407,8 +398,8 @@ const ContributeDialog = ({
         <p className="text-[0.8125rem] text-ink-3">
           O aporte vira um lote novo, com a própria data: ele rende e paga IR pelo prazo
           dele, não pelo da caixinha. Ele rende desde o dia do aporte e fica disponível
-          para resgate na data de liquidação do lançamento, que é a do aporte a menos que
-          você a edite (o Itaú, por exemplo, libera no dia útil seguinte).
+          para resgate na data de liquidação da movimentação, que é a do aporte a menos
+          que você a edite (o Itaú, por exemplo, libera no dia útil seguinte).
         </p>
         {error === null ? null : (
           <p role="alert" className="text-sm text-negative">
@@ -433,7 +424,13 @@ const RedeemDialog = ({
   readonly onClose: () => void;
   readonly onSaved: () => void;
 }): React.ReactElement => {
+  // Como o banco mostra: o que cai na conta (o "valor solicitado") ou o bruto.
+  const [mode, setMode] = useState<'liquido' | 'bruto'>('liquido');
   const [amount, setAmount] = useState('');
+  // IR e IOF do comprovante, no lugar da estimativa do app.
+  const [receipt, setReceipt] = useState(false);
+  const [tax, setTax] = useState('');
+  const [iof, setIof] = useState('');
   const [date, setDate] = useState(() => todayDateOnly());
   const [attempted, setAttempted] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -449,8 +446,17 @@ const RedeemDialog = ({
   >({ kind: 'idle' });
 
   const parsed = parseAmountInput(amount);
+  const taxParsed = parseAmountInput(tax);
+  const iofParsed = parseAmountInput(iof);
+  const receiptReady = receipt && taxParsed !== null && iofParsed !== null;
   const body: RedemptionBody | null =
-    parsed !== null && Number(parsed) > 0 ? { trade_date: date, amount: parsed } : null;
+    parsed !== null && Number(parsed) > 0 && (!receipt || receiptReady)
+      ? {
+          trade_date: date,
+          ...(mode === 'bruto' ? { amount: parsed } : { net_amount: parsed }),
+          ...(receiptReady ? { tax_due: taxParsed, iof_due: iofParsed } : {}),
+        }
+      : null;
   const bodyKey = body === null ? null : JSON.stringify(body);
 
   // A prévia acompanha o que foi digitado: quais lotes saem e quanto cai na conta.
@@ -486,6 +492,19 @@ const RedeemDialog = ({
       : insufficient
         ? 'Maior do que a caixinha tem disponível.'
         : undefined;
+  const receiptError = (value: string | null): string | undefined =>
+    receipt && value === null
+      ? 'Informe como no comprovante (0,00 se não houve).'
+      : undefined;
+
+  /** Liga os impostos do comprovante já com a estimativa, para corrigir só o que difere. */
+  const toggleReceipt = (on: boolean): void => {
+    setReceipt(on);
+    if (on && plan.kind === 'ready' && !plan.value.insufficient) {
+      setTax((plan.value.estimated_tax_due ?? plan.value.tax_due).replace('.', ','));
+      setIof((plan.value.estimated_iof_due ?? plan.value.iof_due).replace('.', ','));
+    }
+  };
 
   const submit = (): void => {
     setAttempted(true);
@@ -523,9 +542,18 @@ const RedeemDialog = ({
       }
     >
       <div className="flex flex-col gap-4">
+        <Segmented
+          label="Informar o resgate por"
+          value={mode}
+          onChange={setMode}
+          options={[
+            { value: 'liquido', label: 'Valor que cai na conta' },
+            { value: 'bruto', label: 'Valor bruto' },
+          ]}
+        />
         <div className="grid gap-3 sm:grid-cols-2">
           <Field
-            label="Valor bruto"
+            label={mode === 'liquido' ? 'Cai na conta' : 'Valor bruto'}
             error={attempted || insufficient ? amountError : undefined}
             hint={
               available === null ? undefined : (
@@ -561,10 +589,44 @@ const RedeemDialog = ({
           </Field>
         </div>
 
+        <Toggle
+          label="Usar IR e IOF do comprovante"
+          checked={receipt}
+          onChange={toggleReceipt}
+        />
+        {receipt ? (
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="IR" error={attempted ? receiptError(taxParsed) : undefined}>
+              {(control) => (
+                <MoneyInput
+                  {...control}
+                  invalid={control['aria-invalid']}
+                  value={tax}
+                  placeholder="0,00"
+                  onChange={(event) => setTax(event.target.value)}
+                />
+              )}
+            </Field>
+            <Field label="IOF" error={attempted ? receiptError(iofParsed) : undefined}>
+              {(control) => (
+                <MoneyInput
+                  {...control}
+                  invalid={control['aria-invalid']}
+                  value={iof}
+                  placeholder="0,00"
+                  onChange={(event) => setIof(event.target.value)}
+                />
+              )}
+            </Field>
+          </div>
+        ) : null}
+
         <div aria-live="polite" className="rounded-panel border border-line bg-panel-2">
           {plan.kind === 'idle' ? (
             <p className="px-4 py-3 text-[0.8125rem] text-ink-3">
-              Informe o valor para ver quais lotes serão consumidos e quanto cai na conta.
+              {mode === 'liquido'
+                ? 'Informe quanto cai na conta para ver quanto sai da caixinha e quais lotes são consumidos.'
+                : 'Informe o valor para ver quais lotes serão consumidos e quanto cai na conta.'}
             </p>
           ) : plan.kind === 'error' ? (
             <p role="alert" className="px-4 py-3 text-[0.8125rem] text-negative">
@@ -617,7 +679,9 @@ const RedeemDialog = ({
               </tbody>
               <tfoot>
                 <tr className="border-t border-line font-semibold">
-                  <td className="px-4 py-2">Cai na conta</td>
+                  <td className="px-4 py-2">
+                    {plan.value.informed_taxes === true ? 'Comprovante' : 'Total'}
+                  </td>
                   <td className="px-3 py-2 text-right">
                     <Money value={plan.value.gross_value} />
                   </td>
@@ -634,6 +698,22 @@ const RedeemDialog = ({
               </tfoot>
             </table>
           )}
+          {plan.kind === 'ready' && !plan.value.insufficient ? (
+            <p className="border-t border-line px-4 py-2.5 text-[0.8125rem] text-ink-2">
+              Sai da caixinha <Money value={plan.value.gross_value} /> e cai na conta{' '}
+              <Money value={plan.value.net_value} />.{' '}
+              {plan.value.informed_taxes === true ? (
+                <>
+                  IR e IOF do comprovante; o app estimava IR{' '}
+                  <Money value={plan.value.estimated_tax_due ?? plan.value.tax_due} /> e
+                  IOF <Money value={plan.value.estimated_iof_due ?? plan.value.iof_due} />{' '}
+                  (os valores por lote são a estimativa).
+                </>
+              ) : (
+                'IR e IOF estimados pelo app. Se o comprovante do banco trouxer outros valores, use os dele.'
+              )}
+            </p>
+          ) : null}
         </div>
 
         {error === null ? null : (

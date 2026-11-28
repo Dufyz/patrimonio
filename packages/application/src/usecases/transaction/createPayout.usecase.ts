@@ -249,7 +249,7 @@ export const createPayout = (deps: CreatePayoutDeps) =>
           replayed: false,
         });
       },
-      { lock: portfolioLock(input.portfolio_id) },
+      { locks: [portfolioLock(input.portfolio_id)] },
     );
   });
 
@@ -277,7 +277,6 @@ export const previewPayout = (
         if (prepared.isFailure()) return prepared;
 
         const value = prepared.value;
-
         return success({
           preview: value.plan.preview,
           quantity_at_record_date: value.quantity,

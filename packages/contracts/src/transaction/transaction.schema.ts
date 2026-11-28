@@ -103,7 +103,7 @@ export const transactionWritableSchema = z
     path: ['asset'],
   })
   .refine((body) => body.asset_id !== undefined || body.asset !== undefined, {
-    message: 'este tipo de lançamento precisa de um ativo',
+    message: 'este tipo de movimentação precisa de um ativo',
     path: ['asset_id'],
   })
   .refine((body) => body.kind !== 'payout' || body.payout_kind !== undefined, {

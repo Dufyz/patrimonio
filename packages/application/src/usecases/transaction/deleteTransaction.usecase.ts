@@ -1,9 +1,11 @@
+import { ledgerEffects } from '@patrimonio/calc';
 import { dedupeKey } from '@patrimonio/domain';
 import type { OutboxEventDraft, Transaction } from '@patrimonio/domain';
 import { either, failure, success } from '@patrimonio/shared';
 
 import { ConflictError, NotFoundError } from '../../errors/app-error.js';
 import type { AppError } from '../../errors/app-error.js';
+import { FinanceError } from '../../errors/finance-error.js';
 import type { Clock } from '../../interfaces/clock.js';
 import type { EnqueuedEvent } from '../../interfaces/outbox.repository.js';
 import type { TransactionWrite } from '../../interfaces/transaction.repository.js';
@@ -13,6 +15,13 @@ import type { DeletionPreview } from '../../plans/transaction.plan.js';
 import { loadPlanContext } from './context.js';
 import type { ContextAsset } from './context.js';
 import { portfolioLock } from './createTransaction.usecase.js';
+
+export type DeleteContext = {
+  readonly origin_request_id?: string | undefined;
+};
+
+const rule = (code: string, message: string, field: string, status = 422) =>
+  failure(new FinanceError([{ code, message, field }], status));
 
 export type DeleteTransactionResult = {
   readonly deleted: readonly Transaction[];
@@ -81,16 +90,13 @@ const recalcEvents = (
  * eventos de recálculo.
  */
 export const deleteTransaction = (deps: DeleteTransactionDeps) =>
-  either(async function* (
-    id: string,
-    context: { readonly origin_request_id?: string | undefined } = {},
-  ) {
+  either(async function* (id: string, context: DeleteContext = {}) {
     const current = yield* await deps.unitOfWork.run<AppError, Transaction>(
       async (repositories) => {
         const found = await repositories.transactions.findById(id);
         if (found.isFailure()) return found;
         if (found.value === null) {
-          return failure(new NotFoundError(`Lançamento ${id} não encontrado`));
+          return failure(new NotFoundError(`Movimentação ${id} não encontrada`));
         }
 
         return success(found.value);
@@ -122,12 +128,34 @@ export const deleteTransaction = (deps: DeleteTransactionDeps) =>
         });
         if (planContext.isFailure()) return planContext;
 
+        // Excluir não pode deixar a posição negativa em dia nenhum. O
+        // primeiro dia afetado é o da primeira venda que passa a faltar quantidade.
+        const remaining = planContext.value.asset_entries.filter(
+          (entry) => entry.id !== current.id,
+        );
+        const wasOversold = [
+          ...ledgerEffects(planContext.value.asset_entries).values(),
+        ].some((effect) => effect.oversold);
+        if (!wasOversold) {
+          const effects = ledgerEffects(remaining);
+          const first = remaining.find(
+            (entry) => entry.id !== undefined && effects.get(entry.id)?.oversold === true,
+          );
+          if (first !== undefined) {
+            return rule(
+              'POSICAO_NEGATIVA',
+              `Excluir deixaria a posição negativa a partir de ${first.trade_date}.`,
+              'trade_date',
+            );
+          }
+        }
+
         const impact = planDeletion(planContext.value, [current]);
 
         const removed = await repositories.transactions.remove(id);
         if (removed.isFailure()) return removed;
         if (removed.value === null) {
-          return failure(new NotFoundError(`Lançamento ${id} não encontrado`));
+          return failure(new NotFoundError(`Movimentação ${id} não encontrada`));
         }
 
         const deleted: Transaction[] = [removed.value];
@@ -162,7 +190,7 @@ export const deleteTransaction = (deps: DeleteTransactionDeps) =>
           queued: enqueued.value,
         });
       },
-      { lock: portfolioLock(current.portfolio_id) },
+      { locks: [portfolioLock(current.portfolio_id)] },
     );
   });
 
@@ -191,7 +219,7 @@ export const undoDeletion = (deps: DeleteTransactionDeps) =>
         if (new Date(undo.value.expires_at).getTime() < deps.clock.now().getTime()) {
           return failure(
             new ConflictError(
-              'A janela do desfazer fechou: lance de novo, se o lançamento era para existir',
+              'A janela do desfazer fechou: lance de novo, se a movimentação era para existir',
             ),
           );
         }

@@ -51,14 +51,21 @@ const card = (c: FinSnapshot['cards'][number]): Card => ({
   dueDay: c.due_day,
 });
 
-const recurring = (r: FinSnapshot['recurrings'][number]): Recurring => ({
+type RawRecurring = FinSnapshot['recurrings'][number];
+type EntryRawRecurring = RawRecurring & {
+  kind: 'receita' | 'despesa';
+  category_id: string;
+};
+
+const isEntryRecurring = (r: RawRecurring): r is EntryRawRecurring =>
+  r.category_id !== null;
+
+const recurring = (r: EntryRawRecurring): Recurring => ({
   id: r.id,
   name: r.name,
   kind: r.kind,
   categoryId: r.category_id,
   sourceId: r.source.id,
-  ...(r.second_source === null ? {} : { secondSourceId: r.second_source.id }),
-  ...(r.covers_up_to === null ? {} : { coversUpTo: decimalToCents(r.covers_up_to) }),
   day: r.day,
   mode: r.mode === 'automatico' ? 'automatico' : 'manual',
   cents: decimalToCents(r.amount),
@@ -136,7 +143,8 @@ export const snapshotToData = (raw: FinSnapshot): FinanceData => ({
   })),
   accounts: raw.accounts.map(account),
   cards: raw.cards.filter((c) => !c.archived).map(card),
-  recurrings: raw.recurrings.map(recurring),
+  // Recorrentes têm tela própria; aqui só entram as movimentações.
+  recurrings: raw.recurrings.filter(isEntryRecurring).map(recurring),
   entries: raw.entries.map(entry),
   movements: raw.movements.map(movement),
   cardItems: raw.card_items.map(cardItem),

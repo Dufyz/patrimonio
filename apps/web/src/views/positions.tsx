@@ -30,8 +30,11 @@ import { DataTable } from '../components/table.js';
 import { assetSlug } from '../lib/asset_page.js';
 import { CSV_BOM, listFromParam, listToParam } from '../lib/statement.js';
 import type { AssetNaming } from '../lib/asset_page.js';
+import { readGrouping, writeGrouping } from '../lib/view_preferences.js';
+import type { GroupByParam } from '../lib/positions.js';
 import {
   DEFAULT_GROUP_BY,
+  GROUP_BY_PARAMS,
   effectiveGroupBy,
   groupByOptions,
   isGroupByParam,
@@ -73,10 +76,14 @@ import type { Sort } from '../lib/table/model.js';
 
 const SCREEN = 'posicoes';
 
+/** "2026-11-11" → "11/11/2026". */
+const consolidationDate = (iso: string): string =>
+  `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
+
 /** O tipo e a instituição vêm ocultos: a linha do ativo é de uma linha só. */
 const DEFAULT_COLUMN_PREFERENCE: ColumnPreference = {
   ...EMPTY_COLUMN_PREFERENCE,
-  hidden: ['tipo'],
+  hidden: ['classe', 'instituicao'],
 };
 
 /** O que ainda não existe, e qual história o entrega. */
@@ -90,7 +97,7 @@ export type PositionsScreenProps = {
    * da linha: em Todas as carteiras a mesma ação abre o papel na carteira certa.
    */
   readonly onOpenAsset: (slug: string, portfolioId: string | null) => void;
-  /** Abre Movimentações filtrada por este ativo, em todo o período. */
+  /** Abre Movimentações filtrado por este ativo. */
   readonly onOpenStatement?: ((search: string) => void) | undefined;
 };
 
@@ -105,13 +112,24 @@ export const PositionsScreen = ({
 
   const allPortfolios = portfolioId === null;
   const rawGroupBy = params.get('agrupar');
+  // CMP-13: sem `?agrupar=` na URL, vale o último agrupamento escolhido neste aparelho.
+  const [remembered, setRemembered] = useState<GroupByParam>(() =>
+    readGrouping<GroupByParam>('posicoes', GROUP_BY_PARAMS, DEFAULT_GROUP_BY),
+  );
   const groupByParam = effectiveGroupBy(
-    isGroupByParam(rawGroupBy) ? rawGroupBy : DEFAULT_GROUP_BY,
+    isGroupByParam(rawGroupBy) ? rawGroupBy : remembered,
     allPortfolios,
   );
   const search = params.get('busca') ?? '';
   const rawCategory = params.get('classe');
   const rawInstitution = params.get('instituicao');
+  const rawSituation = params.get('situacao');
+  const situations = useMemo(() => listFromParam(rawSituation), [rawSituation]);
+  const withoutQuote = situations.includes('sem_cotacao');
+  // Sem filtro de situação as encerradas aparecem ao fim de cada grupo; escolher só
+  // Aberta ou só Sem cotação as tira, e Encerrada sozinha esconde as abertas.
+  const wantsClosed = situations.length === 0 || situations.includes('encerrada');
+  const onlyClosed = situations.length === 1 && situations[0] === 'encerrada';
   const categoryIds = useMemo(() => listFromParam(rawCategory), [rawCategory]);
   const institutionIds = useMemo(() => listFromParam(rawInstitution), [rawInstitution]);
 
@@ -130,8 +148,16 @@ export const PositionsScreen = ({
   const [sort, setSort] = useState<Sort | null>(null);
   const entry = useEntry();
 
-  // `F` abre a lista de campos, como o botão Filtrar promete.
-  const shortcuts = useMemo(() => ({ filter: () => setFilterOpen(true) }), []);
+  // `F` abre a lista de campos, como o botão Filtrar promete. `N` lança já na
+  // carteira do escopo (POS-07.2); em Todas, a carteira se escolhe no modal.
+  const openEntry = entry.openEntry;
+  const shortcuts = useMemo(
+    () => ({
+      filter: () => setFilterOpen(true),
+      new_transaction: () => openEntry({ tab: 'buy', portfolioId }),
+    }),
+    [openEntry, portfolioId],
+  );
   useShortcuts(shortcuts);
 
   // O padrão nunca é escrito na URL: `/posicoes` é o recorte sem filtro, e não
@@ -175,6 +201,7 @@ export const PositionsScreen = ({
         search,
         categoryIds,
         institutionIds,
+        withoutQuote,
       },
       controller.signal,
     )
@@ -207,6 +234,7 @@ export const PositionsScreen = ({
     search,
     categoryIds,
     institutionIds,
+    withoutQuote,
     reloads,
     entry.version,
   ]);
@@ -234,7 +262,7 @@ export const PositionsScreen = ({
         .map((facet) => facet.label),
     );
     const visible =
-      institutionIds.length > 0
+      !wantsClosed || withoutQuote || institutionIds.length > 0
         ? []
         : closed.filter(
             (item) =>
@@ -242,20 +270,34 @@ export const PositionsScreen = ({
           );
 
     return withClosedRows(
-      toTableGroups(resource.groups),
+      onlyClosed ? [] : toTableGroups(resource.groups),
       visible.map((item) => closedAsRow(item, portfolioId)),
       resource.group_by,
     );
-  }, [resource, closed, categoryIds, institutionIds, portfolioId]);
+  }, [
+    resource,
+    closed,
+    categoryIds,
+    institutionIds,
+    portfolioId,
+    wantsClosed,
+    withoutQuote,
+    onlyClosed,
+  ]);
 
-  const total = resource === null ? null : toSummary(resource.total);
+  const unconsolidated = resource?.status === 'sem_consolidacao';
+  const total =
+    resource === null || onlyClosed || unconsolidated ? null : toSummary(resource.total);
   const stamp = resource === null ? null : priceStamp(resource);
   const hasCaveat =
     resource !== null &&
     resource.price_health.fresh < resource.total.count &&
     resource.total.count > 0;
 
-  const tableColumns = columnsFor(allPortfolios && groupByParam !== 'carteira');
+  const tableColumns = columnsFor(
+    allPortfolios && groupByParam !== 'carteira',
+    resource?.as_of ?? null,
+  );
 
   const filterFields = useMemo<readonly FilterField[]>(
     () =>
@@ -287,8 +329,20 @@ export const PositionsScreen = ({
               selected: institutionIds,
               onChange: (ids) => update({ instituicao: listToParam(ids) }),
             },
+            {
+              id: 'situacao',
+              label: 'Situação',
+              icon: 'tag',
+              options: [
+                { id: 'aberta', label: 'Aberta' },
+                { id: 'encerrada', label: 'Encerrada' },
+                { id: 'sem_cotacao', label: 'Sem cotação do dia' },
+              ],
+              selected: situations,
+              onChange: (ids) => update({ situacao: listToParam(ids) }),
+            },
           ],
-    [resource, categoryIds, institutionIds, update],
+    [resource, categoryIds, institutionIds, situations, update],
   );
 
   const sortOptions = tableColumns
@@ -311,7 +365,10 @@ export const PositionsScreen = ({
         <div className="flex flex-col gap-0.5">
           <h1 className="text-screen-title leading-7 font-semibold">Posições</h1>
           <p className="text-xs text-ink-3">
-            {scopeLabel} · posições abertas hoje, com as encerradas ao fim de cada grupo
+            {scopeLabel} ·{' '}
+            {resource?.as_of == null
+              ? 'carteira ainda não consolidada'
+              : 'posições abertas hoje, com as encerradas ao fim de cada grupo'}
           </p>
         </div>
 
@@ -327,9 +384,9 @@ export const PositionsScreen = ({
             variant="primary"
             icon="plus"
             shortcut="N"
-            onClick={() => entry.openEntry()}
+            onClick={() => entry.openEntry({ tab: 'buy', portfolioId })}
           >
-            Lançamento
+            Movimentação
           </Button>
         </Toolbar>
       </header>
@@ -366,6 +423,15 @@ export const PositionsScreen = ({
           </div>
         </dl>
       )}
+      {unconsolidated ? (
+        <p
+          role="status"
+          className="rounded-control border border-line bg-panel-2 px-3 py-2 text-[0.8125rem] text-ink-2"
+        >
+          Sem consolidação: nenhuma carteira deste recorte fechou até hoje. Os valores
+          aparecem como — e não como zero.
+        </p>
+      ) : null}
 
       {
         <Panel>
@@ -387,8 +453,12 @@ export const PositionsScreen = ({
                 label: 'Agrupar por',
                 value: groupByParam,
                 options: groupByOptions(allPortfolios),
-                onChange: (value) =>
-                  update({ agrupar: value === DEFAULT_GROUP_BY ? null : value }),
+                onChange: (value) => {
+                  // O escolhido vira o padrão deste aparelho, e a URL fica limpa.
+                  writeGrouping('posicoes', value);
+                  if (isGroupByParam(value)) setRemembered(value);
+                  update({ agrupar: value === DEFAULT_GROUP_BY ? null : value });
+                },
               },
               sortBy: {
                 label: 'Ordenar por',
@@ -410,7 +480,7 @@ export const PositionsScreen = ({
             actions={
               <ToolbarIconButton
                 label="Exportar CSV"
-                icon="export"
+                icon="download"
                 disabled={resource === null || resource.groups.length === 0}
                 onClick={() => resource !== null && exportCsv(resource)}
               />
@@ -433,11 +503,24 @@ export const PositionsScreen = ({
                   groups={groups}
                   rowId={positionId}
                   rowLabel={positionLabel}
-                  isRowDisabled={(row) => row.closed === true}
+                  isRowPinnedLast={(row) => row.closed === true}
+                  groupAction={(group) =>
+                    groupByParam === 'categoria' && group.key !== ''
+                      ? {
+                          label: 'Filtrar',
+                          onSelect: () => update({ classe: listToParam([group.key]) }),
+                        }
+                      : null
+                  }
                   columnPreference={columnPreference}
                   sort={sort}
                   onSortChange={setSort}
-                  {...(total === null ? {} : { total })}
+                  {...(total === null
+                    ? {}
+                    : {
+                        total,
+                        totalLabel: `Total · ${resource.total.count} posições`,
+                      })}
                   openOnClick
                   onOpenRow={(row) =>
                     onOpenAsset(assetSlug(toAssetRef(row)), row.portfolio_id)
@@ -460,6 +543,7 @@ export const PositionsScreen = ({
                         institutionIds.length > 0
                       }
                       hasClose={resource !== null && resource.as_of !== null}
+                      onLaunch={() => entry.openEntry({ tab: 'buy', portfolioId })}
                       onClear={() =>
                         update({ busca: null, classe: null, instituicao: null })
                       }
@@ -470,11 +554,12 @@ export const PositionsScreen = ({
             )}
           </div>
           <footer className="border-t border-line px-4 py-3 text-xs text-ink-3">
-            {stamp ??
-              'Carteira ainda não consolidada: a tabela aparece depois da primeira consolidação.'}
-            {hasCaveat
-              ? ' Nem toda linha usa preço do dia — o ponto ao lado do preço indica as exceções.'
-              : ''}
+            {resource !== null && resource.as_of !== null && hasCaveat
+              ? `Preços de ${consolidationDate(resource.as_of).slice(0, 5)}: ${
+                  resource.total.count - resource.price_health.fresh
+                } posições sem cotação do dia, marcadas com ponto laranja. Renda fixa bancária segue na curva.`
+              : (stamp ??
+                'Carteira ainda não consolidada: a tabela aparece depois da primeira consolidação.')}
           </footer>
         </Panel>
       }
@@ -529,10 +614,18 @@ const BASE_COLUMNS: readonly TableColumn<PositionRow>[] = [
     // ordenar "Tesouro IPCA+ 2035" por `IPCA2035` é ordenação invisível.
     sortValue: (row) => positionTitle(row),
     cell: (row) => (
-      <span className="flex min-w-0 items-center gap-2 font-semibold" title={row.name}>
+      <span
+        className={`flex min-w-0 items-center gap-2 font-semibold ${row.closed === true ? 'text-ink-3' : ''}`}
+        title={row.name}
+      >
         <span className="truncate">{positionTitle(row)}</span>
+        {row.closed === true ? null : (
+          <span className="shrink-0">
+            <PriceHealthDot kind={row.price_health} priceDate={row.price_date} />
+          </span>
+        )}
         {row.closed === true ? (
-          <span className="shrink-0 rounded-sm bg-accent-soft px-1.5 py-px text-[0.6875rem] font-medium text-accent">
+          <span className="shrink-0 rounded-sm bg-type-move px-1.5 py-px text-[0.6875rem] font-medium text-type-move-ink">
             Fechado
           </span>
         ) : null}
@@ -540,18 +633,24 @@ const BASE_COLUMNS: readonly TableColumn<PositionRow>[] = [
     ),
   },
   {
-    id: 'tipo',
-    header: 'Tipo · instituição',
+    id: 'classe',
+    header: 'Classe',
+    hideBelow: 1100,
+    sortable: true,
+    sortValue: (row) => row.category_name ?? '',
+    cell: (row) => (
+      <span className="block truncate text-ink-2">{row.category_name ?? '—'}</span>
+    ),
+  },
+  {
+    id: 'instituicao',
+    header: 'Instituição',
     hideBelow: 1400,
+    sortable: true,
+    sortValue: (row) => row.institution_name ?? '',
     cell: (row) => (
       <span className="block truncate text-ink-2">
-        {row.closed === true
-          ? [row.category_name, 'Posição encerrada']
-              .filter((part): part is string => part !== null)
-              .join(' · ')
-          : [row.category_name, row.institution_name ?? 'Sem instituição']
-              .filter((part): part is string => part !== null)
-              .join(' · ')}
+        {row.closed === true ? '—' : (row.institution_name ?? 'Sem instituição')}
       </span>
     ),
   },
@@ -568,7 +667,7 @@ const BASE_COLUMNS: readonly TableColumn<PositionRow>[] = [
     id: 'preco_medio',
     header: 'Preço médio',
     numeric: true,
-    hideBelow: 1400,
+    hideBelow: 1200,
     // Na curva não há preço médio: o título vale o que a marcação diz na data,
     // e a palavra é mais honesta que um traço, que leria como ausência de dado.
     cell: (row) =>
@@ -589,20 +688,9 @@ const BASE_COLUMNS: readonly TableColumn<PositionRow>[] = [
         <span className="text-ink-3">—</span>
       ) : (
         <span className="whitespace-nowrap">
-          <PriceHealthDot kind={row.price_health} />
           <Money value={row.price} bare />
         </span>
       ),
-  },
-  {
-    id: 'valor',
-    header: 'Atualizado',
-    numeric: true,
-    essential: true,
-    sortable: true,
-    sortValue: (row) => row.value,
-    cell: (row) => <Money value={row.value} />,
-    summary: (summary) => <Money value={summary['valor'] ?? null} />,
   },
   {
     id: 'investido',
@@ -613,6 +701,16 @@ const BASE_COLUMNS: readonly TableColumn<PositionRow>[] = [
     sortValue: (row) => row.cost_basis,
     cell: (row) => <Money value={row.cost_basis} />,
     summary: (summary) => <Money value={summary['custo'] ?? null} />,
+  },
+  {
+    id: 'valor',
+    header: 'Atualizado',
+    numeric: true,
+    essential: true,
+    sortable: true,
+    sortValue: (row) => row.value,
+    cell: (row) => <Money value={row.value} className="font-semibold" />,
+    summary: (summary) => <Money value={summary['valor'] ?? null} />,
   },
   {
     id: 'peso',
@@ -628,25 +726,36 @@ const BASE_COLUMNS: readonly TableColumn<PositionRow>[] = [
     id: 'resultado',
     header: 'P&L',
     numeric: true,
-    hideBelow: 1100,
+    essential: true,
     sortable: true,
     sortValue: (row) => row.open_result,
     cell: (row) => (
-      <span className="flex items-baseline justify-end gap-2">
+      <span className="whitespace-nowrap">
         <MoneyChange value={row.open_result} />
-        <span aria-hidden="true" className="text-ink-3">
+        <span aria-hidden="true" className="px-1.5 text-ink-3">
           ·
         </span>
-        <PercentChange value={row.open_result_ratio} decimals={1} />
+        {row.closed === true ? (
+          <span className="text-ink-3">realizado</span>
+        ) : (
+          <PercentChange value={row.open_result_ratio} decimals={1} />
+        )}
       </span>
     ),
+    // Prancha 5.1: no cabeçalho do grupo e no total o P&L vai em tinta cheia,
+    // sem verde/vermelho; a cor fica nas linhas.
     summary: (summary) => (
-      <span className="flex items-baseline justify-end gap-2">
-        <MoneyChange value={summary['resultado'] ?? null} />
-        <span aria-hidden="true" className="text-ink-3">
+      <span className="whitespace-nowrap">
+        <MoneyChange value={summary['resultado'] ?? null} tone="neutral" />
+        <span aria-hidden="true" className="px-1.5">
           ·
         </span>
-        <PercentChange value={summary['resultado_pct'] ?? null} decimals={1} />
+        <Percent
+          value={summary['resultado_pct'] ?? null}
+          decimals={1}
+          signed
+          tone="neutral"
+        />
       </span>
     ),
   },
@@ -658,29 +767,47 @@ const CLOSED_VISIBLE = new Set(['valor', 'investido', 'resultado']);
 const PORTFOLIO_COLUMN: TableColumn<PositionRow> = {
   id: 'carteira',
   header: 'Carteira',
-  hideBelow: 1000,
+  hideBelow: 1300,
   sortable: true,
   sortValue: (row) => row.portfolio_name,
   cell: (row) =>
     row.closed === true ? (
-      <span className="text-ink-3">—</span>
+      <span className="block truncate text-ink-3" title={row.portfolio_name}>
+        {row.portfolio_name}
+      </span>
     ) : (
-      <span className="block truncate" title={row.portfolio_name}>
+      <span className="block truncate text-ink-2" title={row.portfolio_name}>
         {row.portfolio_name}
       </span>
     ),
 };
 
-/** Encerrada mostra investido, vendido e resultado; o resto é traço. */
-const CLOSED_COLUMNS: readonly TableColumn<PositionRow>[] = BASE_COLUMNS.map((column) =>
-  column.id === 'ativo' || CLOSED_VISIBLE.has(column.id)
-    ? column
-    : {
-        ...column,
-        cell: (row: PositionRow) =>
-          row.closed === true ? <span className="text-ink-3">—</span> : column.cell(row),
-      },
-);
+/**
+ * Prancha 5.1: em cinza (texto 2) ficam Carteira, Preço médio, Investido e Peso;
+ * Ativo, Qtd, Preço e Atualizado levam a tinta cheia, e o P&L a cor do sinal.
+ */
+const SECONDARY = new Set(['preco_medio', 'investido', 'peso']);
+
+/** Encerrada mostra investido, vendido e resultado; o resto é traço. Na linha fechada tudo vai em cinza. */
+const CLOSED_COLUMNS: readonly TableColumn<PositionRow>[] = BASE_COLUMNS.map((column) => {
+  if (column.id === 'ativo') return column;
+  const quiet = CLOSED_VISIBLE.has(column.id);
+  return {
+    ...column,
+    cell: (row: PositionRow) =>
+      row.closed === true ? (
+        quiet ? (
+          <span className="text-ink-3">{column.cell(row)}</span>
+        ) : (
+          <span className="text-ink-3">—</span>
+        )
+      ) : SECONDARY.has(column.id) ? (
+        <span className="text-ink-2">{column.cell(row)}</span>
+      ) : (
+        column.cell(row)
+      ),
+  };
+});
 
 const WITH_PORTFOLIO: readonly TableColumn<PositionRow>[] = [
   CLOSED_COLUMNS[0] as TableColumn<PositionRow>,
@@ -688,8 +815,22 @@ const WITH_PORTFOLIO: readonly TableColumn<PositionRow>[] = [
   ...CLOSED_COLUMNS.slice(1),
 ];
 
-const columnsFor = (withPortfolio: boolean): readonly TableColumn<PositionRow>[] =>
-  withPortfolio ? WITH_PORTFOLIO : CLOSED_COLUMNS;
+const columnsFor = (
+  withPortfolio: boolean,
+  consolidatedAt: string | null,
+): readonly TableColumn<PositionRow>[] =>
+  (withPortfolio ? WITH_PORTFOLIO : CLOSED_COLUMNS).map((column) =>
+    column.id === 'valor' && consolidatedAt !== null && column.summary !== undefined
+      ? {
+          ...column,
+          summary: (summary) => (
+            <span title={`Consolidação de ${consolidationDate(consolidatedAt)}`}>
+              {column.summary?.(summary)}
+            </span>
+          ),
+        }
+      : column,
+  );
 
 /* -------------------------------------------------------------------------- */
 
@@ -723,17 +864,29 @@ const RowMenu = ({
     label={`Ações de ${positionTitle(position)}`}
     items={[
       {
-        id: 'buy_sell',
-        label: 'Lançar compra ou venda',
+        id: 'buy',
+        label: 'Lançar aporte',
         icon: <Icon name="plus" />,
         shortcut: 'L',
         onSelect: () => onEntry({ tab: 'buy', ...seedOf(position) }),
+      },
+      {
+        id: 'sell',
+        label: 'Lançar resgate',
+        icon: <Icon name="swap" />,
+        onSelect: () => onEntry({ tab: 'sell', ...seedOf(position) }),
       },
       {
         id: 'payout',
         label: 'Lançar provento',
         icon: <Icon name="coin" />,
         onSelect: () => onEntry({ tab: 'payout', ...seedOf(position) }),
+      },
+      {
+        id: 'event',
+        label: 'Lançar evento',
+        icon: <Icon name="tag" />,
+        onSelect: () => onEntry({ tab: 'event', ...seedOf(position) }),
       },
       {
         id: 'open_asset',
@@ -746,7 +899,7 @@ const RowMenu = ({
       },
       {
         id: 'manual_price',
-        label: 'Definir preço manual',
+        label: 'Definir preço',
         icon: <Icon name="pencil" />,
         onSelect: () => onManualPrice(position),
       },
@@ -758,7 +911,7 @@ const RowMenu = ({
       },
       {
         id: 'transactions',
-        label: 'Ver lançamentos',
+        label: 'Ver movimentações',
         icon: <Icon name="swap" />,
         disabled: onOpenStatement === undefined,
         onSelect: () => onOpenStatement?.(positionTitle(position)),
@@ -787,10 +940,12 @@ const EmptyState = ({
   filtered,
   hasClose,
   onClear,
+  onLaunch,
 }: {
   readonly filtered: boolean;
   readonly hasClose: boolean;
   readonly onClear: () => void;
+  readonly onLaunch: () => void;
 }): React.ReactElement => (
   <div className="flex flex-col items-start gap-2 px-3 py-10">
     <p className="text-sm">
@@ -803,9 +958,12 @@ const EmptyState = ({
     {filtered ? (
       <Button onClick={onClear}>Limpar filtros</Button>
     ) : (
-      <p className="text-[0.8125rem] text-ink-3">
-        Um lançamento de compra abre a primeira posição.
-      </p>
+      <>
+        <p className="text-[0.8125rem] text-ink-3">Um aporte abre a primeira posição.</p>
+        <Button variant="primary" onClick={onLaunch}>
+          Lançar aporte
+        </Button>
+      </>
     )}
   </div>
 );

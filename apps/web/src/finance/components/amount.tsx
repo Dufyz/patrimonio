@@ -7,7 +7,7 @@ import type { Cents } from '../lib/money.js';
  * O mascaramento de "ocultar valores" vem dos componentes de número.
  *
  * - `plain`: saldo e total, sem sinal quando positivo.
- * - `flow`: lançamento com sinal — despesa com `−`, receita com `+` e verde.
+ * - `flow`: movimentação com sinal — despesa com `−`, receita com `+` e verde.
  * - `delta`: variação, verde quando sobe e vermelha quando desce.
  * - `signed`: sempre com sinal, mas sem cor (saldo do período).
  */

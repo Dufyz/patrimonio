@@ -1,6 +1,8 @@
 import type { OverviewResource } from '@patrimonio/contracts';
 
+import { TOTAL_LINK_LABEL } from '../lib/total_links.js';
 import { useState } from 'react';
+import { Link } from 'react-router';
 
 import { CompositionBar } from '../components/bars.js';
 import { Icon } from '../components/icon.js';
@@ -63,8 +65,14 @@ const classLines = (
 
 export const ClassesTable = ({
   overview,
+  classHref,
+  strategyHref,
 }: {
   readonly overview: OverviewResource;
+  /** VGR-06 · Para onde a classe leva (Posições filtrada). Ausente, é só texto. */
+  readonly classHref?: ((classId: string) => string) | undefined;
+  /** O link "Estratégia →" do rodapé, numa carteira só. */
+  readonly strategyHref?: string | undefined;
 }): React.ReactElement => {
   const lines = classLines(overview.composition.nodes);
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
@@ -84,9 +92,8 @@ export const ClassesTable = ({
   const out = withTarget.filter((line) => line.overTolerance);
   const tolerance = trimDecimals(overview.scope.tolerance_pp);
 
-  const note = consolidated
-    ? 'O alvo é declarado por carteira: abra uma carteira para ver o desvio dela.'
-    : withTarget.length === 0
+  const note =
+    withTarget.length === 0
       ? 'Nenhum alvo declarado: a estratégia desta carteira ainda não foi definida.'
       : out.length === 0
         ? `Todas as classes dentro da tolerância de ${tolerance} pp.`
@@ -106,8 +113,8 @@ export const ClassesTable = ({
         />
       </div>
 
-      <div className="flex-1 overflow-x-auto">
-        <table className="w-full min-w-80 border-collapse text-[0.8125rem]">
+      <div className="flex-1">
+        <table className="w-full border-collapse text-[0.8125rem]">
           <caption className="sr-only">Distribuição por classe de ativo</caption>
           <thead>
             <tr className="tabular text-label font-medium tracking-[0.06em] text-ink-3 uppercase">
@@ -121,7 +128,10 @@ export const ClassesTable = ({
                 Peso
               </th>
               {consolidated ? null : (
-                <th scope="col" className="px-4 py-[9px] text-right font-medium">
+                <th
+                  scope="col"
+                  className="px-4 py-[9px] text-right font-medium max-sm:hidden"
+                >
                   vs alvo
                 </th>
               )}
@@ -160,17 +170,36 @@ export const ClassesTable = ({
                         className="size-2 shrink-0 rounded-xs"
                         style={{ backgroundColor: colorForToken(line.colorToken) }}
                       />
-                      {line.name}
+                      {classHref === undefined ? (
+                        line.name
+                      ) : (
+                        <Link
+                          to={classHref(line.id)}
+                          className="cursor-pointer hover:text-accent hover:underline"
+                        >
+                          {line.name}
+                        </Link>
+                      )}
                     </span>
                   </th>
                   <td className="px-4 text-right">
-                    <Money value={line.value} />
+                    {classHref === undefined ? (
+                      <Money value={line.value} />
+                    ) : (
+                      <Link
+                        to={classHref(line.id)}
+                        aria-label={`${TOTAL_LINK_LABEL}: ${line.name}`}
+                        className="cursor-pointer hover:text-accent hover:underline"
+                      >
+                        <Money value={line.value} />
+                      </Link>
+                    )}
                   </td>
                   <td className="px-4 text-right">
                     <Percent value={percentAsRatio(line.currentPct)} decimals={1} />
                   </td>
                   {consolidated ? null : (
-                    <td className="px-4 text-right">
+                    <td className="px-4 text-right max-sm:hidden">
                       <Points
                         value={line.deviation}
                         decimals={1}
@@ -196,7 +225,7 @@ export const ClassesTable = ({
                       <td className="px-4 text-right">
                         <Percent value={percentAsRatio(member.currentPct)} decimals={1} />
                       </td>
-                      {consolidated ? null : <td />}
+                      {consolidated ? null : <td className="max-sm:hidden" />}
                     </tr>
                   ))
                 : [];
@@ -207,7 +236,19 @@ export const ClassesTable = ({
         </table>
       </div>
 
-      <p className="border-t border-line px-4 py-3 text-xs text-ink-3">{note}</p>
+      {consolidated ? null : (
+        <p className="flex flex-wrap items-baseline justify-between gap-2 border-t border-line px-4 py-3 text-xs text-ink-3">
+          <span>{note}</span>
+          {strategyHref === undefined ? null : (
+            <Link
+              to={strategyHref}
+              className="cursor-pointer text-accent hover:underline"
+            >
+              Estratégia →
+            </Link>
+          )}
+        </p>
+      )}
     </div>
   );
 };

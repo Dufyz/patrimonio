@@ -115,7 +115,7 @@ export const PortfolioDialog = ({
             </thead>
             <tbody>
               {[
-                ['Lançamentos', String(portfolio.blocking.transactions)],
+                ['Movimentações', String(portfolio.blocking.transactions)],
                 ['Ativos', String(portfolio.blocking.assets)],
                 [
                   'Estratégia',
@@ -146,7 +146,7 @@ export const PortfolioDialog = ({
 
 /**
  * Excluir a carteira (prancha 15 D). Uma carteira pode ser excluída com o
- * conteúdo que tiver, e excluir significa excluir tudo: lançamentos, posições,
+ * conteúdo que tiver, e excluir significa excluir tudo: movimentações, posições,
  * estratégia, objetivo e o histórico de patrimônio dela. Como não há volta, o
  * botão só destrava depois de dois checks — marcar que entendeu o que some e
  * digitar o nome da carteira.
@@ -168,10 +168,11 @@ export const DeletePortfolioDialog = ({
   const confirmed = typed.trim() === portfolio.name;
 
   const gone = [
-    plural(transactions, 'lançamento', 'lançamentos'),
+    plural(transactions, 'movimentação', 'movimentações'),
     plural(assets, 'ativo', 'ativos'),
     ...(portfolio.goal === null ? [] : ['o objetivo']),
     ...(portfolio.strategy_categories === 0 ? [] : ['a estratégia de alocação']),
+    'as regras de aporte e os recorrentes de aporte ligados a ela',
     'todo o histórico de patrimônio e rentabilidade',
   ];
 
@@ -190,10 +191,14 @@ export const DeletePortfolioDialog = ({
             new Error('Confirme as duas etapas para excluir a carteira.'),
           );
         }
-        return deletePortfolio(portfolio.id, {
-          confirm_name: portfolio.name,
-          transactions: 'delete',
-        });
+        return deletePortfolio(
+          portfolio.id,
+          {
+            confirm_name: portfolio.name,
+            transactions: 'delete',
+          },
+          portfolio.updated_at,
+        );
       }}
     >
       <Callout tone="warning">

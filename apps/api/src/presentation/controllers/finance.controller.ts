@@ -1,4 +1,8 @@
-import type { FinanceUseCases, FinanceOutcome } from '@patrimonio/application';
+import type {
+  FinanceUseCases,
+  FinanceOutcome,
+  listPortfolios,
+} from '@patrimonio/application';
 import type { AppError } from '@patrimonio/application';
 import type { Either } from '@patrimonio/shared';
 import type { Request, RequestHandler, Response } from 'express';
@@ -11,7 +15,10 @@ import {
 } from '../middleware/respond.js';
 
 export type FinanceRouteDeps = {
-  readonly usecases: { readonly finance: FinanceUseCases };
+  readonly usecases: {
+    readonly finance: FinanceUseCases;
+    readonly listPortfolios: ReturnType<typeof listPortfolios>;
+  };
 };
 
 type Query = Record<string, unknown>;
@@ -63,13 +70,17 @@ const decimalComma = (value: string): string => value.replace('.', ',');
 export type FinanceHandler =
   | 'snapshot'
   | 'overview'
+  | 'forecast'
   | 'search'
   | 'listCategories'
   | 'categoryBreakdown'
+  | 'flowSeries'
+  | 'categoryUsage'
   | 'createCategory'
   | 'updateCategory'
   | 'archiveCategory'
   | 'deleteCategory'
+  | 'deleteCategoryMoving'
   | 'listAccounts'
   | 'statement'
   | 'createAccount'
@@ -85,6 +96,7 @@ export type FinanceHandler =
   | 'archiveCard'
   | 'deleteCard'
   | 'invoice'
+  | 'cardDetail'
   | 'payInvoice'
   | 'deleteInvoicePayment'
   | 'createCardItem'
@@ -97,6 +109,7 @@ export type FinanceHandler =
   | 'setRecurringActive'
   | 'skipRecurring'
   | 'deleteRecurring'
+  | 'listBook'
   | 'listEntries'
   | 'exportEntries'
   | 'getEntry'
@@ -129,6 +142,13 @@ export const createFinanceController = (deps: FinanceRouteDeps): FinanceControll
   return {
     snapshot: read(() => uc.getSnapshot()),
     overview: read((r) => uc.getOverview(q(r)['month'] as string | undefined)),
+    forecast: read((r) =>
+      uc.getForecast({
+        date: q(r)['date'] as string | undefined,
+        from: q(r)['from'] as string | undefined,
+        to: q(r)['to'] as string | undefined,
+      }),
+    ),
     search: read(
       (r) => uc.search(q(r)['q'] as string, q(r)['limit'] as number | undefined),
       (groups) => ({ groups }),
@@ -138,6 +158,12 @@ export const createFinanceController = (deps: FinanceRouteDeps): FinanceControll
     listCategories: read(
       (r) => uc.listFinanceCategories(q(r)['include_archived'] === true),
       (categories) => ({ categories }),
+    ),
+    categoryUsage: read((r) =>
+      uc.getCategoryUsage({ from: q(r)['from'] as string, to: q(r)['to'] as string }),
+    ),
+    flowSeries: read((r) =>
+      uc.getFlowSeries(q(r)['month'] as string, Number(q(r)['count'] ?? 12)),
     ),
     categoryBreakdown: read((r) =>
       uc.getCategoryBreakdown(q(r)['kind'] as 'receita' | 'despesa', {
@@ -155,6 +181,13 @@ export const createFinanceController = (deps: FinanceRouteDeps): FinanceControll
       ),
     ),
     deleteCategory: write((r) => uc.deleteCategory(param(r, 'id'), meta(r))),
+    deleteCategoryMoving: write((r) =>
+      uc.deleteCategoryMoving(
+        param(r, 'id'),
+        body<{ move_to: string }>(r).move_to,
+        meta(r),
+      ),
+    ),
 
     // Contas
     listAccounts: read((r) =>
@@ -196,6 +229,14 @@ export const createFinanceController = (deps: FinanceRouteDeps): FinanceControll
       uc.archiveCard(param(r, 'id'), body<{ archived: boolean }>(r).archived, meta(r)),
     ),
     deleteCard: write((r) => uc.deleteCard(param(r, 'id'), meta(r))),
+    cardDetail: (async (request, response) => {
+      const result = await uc.getCard(param(request, 'id'));
+      send(request, response, result, (value) =>
+        value === null
+          ? notFound(request, response, 'Cartão')
+          : void response.status(200).json(value),
+      );
+    }) as RequestHandler,
     invoice: (async (request, response) => {
       const result = await uc.getInvoice(param(request, 'id'), param(request, 'month'));
       send(request, response, result, (value) =>
@@ -213,16 +254,26 @@ export const createFinanceController = (deps: FinanceRouteDeps): FinanceControll
     createCardItem: write((r) => uc.addCardItem(param(r, 'id'), body(r), meta(r))),
     deleteCardItem: write((r) => uc.deleteCardItem(param(r, 'item_id'), meta(r))),
     moveEntryInvoice: write((r) =>
-      uc.moveToInvoice('entry', param(r, 'id'), body<{ invoice_month: string }>(r).invoice_month, meta(r)),
+      uc.moveToInvoice(
+        'entry',
+        param(r, 'id'),
+        body<{ invoice_month: string }>(r).invoice_month,
+        meta(r),
+      ),
     ),
     moveCardItemInvoice: write((r) =>
-      uc.moveToInvoice('item', param(r, 'item_id'), body<{ invoice_month: string }>(r).invoice_month, meta(r)),
+      uc.moveToInvoice(
+        'item',
+        param(r, 'item_id'),
+        body<{ invoice_month: string }>(r).invoice_month,
+        meta(r),
+      ),
     ),
 
     // Recorrentes
     listRecurrings: read(
       () => uc.listRecurrings(),
-      (recurrings) => ({ recurrings }),
+      (listing) => listing,
     ),
     createRecurring: write((r) => uc.createRecurring(body(r), meta(r))),
     updateRecurring: write((r) => uc.updateRecurring(param(r, 'id'), body(r), meta(r))),
@@ -235,6 +286,28 @@ export const createFinanceController = (deps: FinanceRouteDeps): FinanceControll
     deleteRecurring: write((r) => uc.deleteRecurring(param(r, 'id'), meta(r))),
 
     // Lançamentos
+    listBook: read((r) => {
+      const query = q(r) as Query;
+      const list = (key: string) => query[key] as string[] | undefined;
+      return uc.getBook(
+        {
+          month: query['month'] as string | undefined,
+          from: query['from'] as string | undefined,
+          to: query['to'] as string | undefined,
+        },
+        {
+          kinds: list('tipo') as never,
+          situations: list('situacao') as never,
+          accounts: list('conta'),
+          cards: list('cartao'),
+          categories: list('categoria'),
+          q: query['q'] as string | undefined,
+        },
+        query['cursor'] as string | undefined,
+        query['limit'] as number,
+        query['groupBy'] as never,
+      );
+    }),
     listEntries: read((r) => {
       const {
         month,

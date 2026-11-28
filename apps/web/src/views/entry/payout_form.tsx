@@ -17,7 +17,7 @@ import type {
 import { formatShortDate } from '../../lib/positions.js';
 import type { AssetSearch, PickedAsset } from './asset_picker.js';
 import { AssetPicker } from './asset_picker.js';
-import { EffectPanel } from './effect_table.js';
+import { EffectPanel } from '../../components/effect_table.js';
 import { Callout, Field, Input, MoneyInput, Select, useVisibleErrors } from './fields.js';
 import { FormShell } from './form_shell.js';
 import { BackButton } from './wizard.js';
@@ -29,7 +29,7 @@ import { previewValue, usePreview, useSave } from './hooks.js';
  * T-10 · Provento (prancha 13B).
  *
  * A quantidade que recebe **não é digitada**: ela é a posição na data-com,
- * calculada pelos lançamentos, e o formulário a mostra assim que o preview
+ * calculada pelas movimentações, e o formulário a mostra assim que o preview
  * responde. Digitar esse número é a forma mais fácil de o provento ficar errado
  * seis meses depois de uma compra esquecida — e por isso o campo é só leitura.
  *
@@ -42,6 +42,8 @@ export type PayoutSeed = {
   readonly portfolioId: string | null;
   readonly institutionId: string | null;
   readonly date: string;
+  /** Total bruto já digitado (NAV-10: `provento 80 divo11`). */
+  readonly amount?: string;
 };
 
 /** Os rótulos desta aba, como a prancha 13B os escreve. */
@@ -71,20 +73,21 @@ export const PayoutFormView = ({
     institutionId: string | null,
   ) => void;
   readonly onCancel: () => void;
-  /** No assistente do lançamento: o resumo, o Voltar e o "salvar e novo". */
+  /** No assistente da movimentação: o resumo, o Voltar e o "salvar e novo". */
   readonly wizard?: EntryWizard | undefined;
 }): React.ReactElement => {
   const [asset, setAsset] = useState<PickedAsset | null>(seed.asset ?? null);
   const [payoutKind, setPayoutKind] = useState<PayoutKind>('dividend');
   const [recordDate, setRecordDate] = useState(seed.date);
   const [paymentDate, setPaymentDate] = useState(seed.date);
-  const [mode, setMode] = useState<PayoutEntryMode>('per_share');
-  const [amount, setAmount] = useState('');
+  const [mode, setMode] = useState<PayoutEntryMode>(
+    seed.amount === undefined ? 'per_share' : 'gross',
+  );
+  const [amount, setAmount] = useState(seed.amount ?? '');
   const [tax, setTax] = useState('');
   const [portfolioId, setPortfolioId] = useState(seed.portfolioId);
   const [institutionId, setInstitutionId] = useState(seed.institutionId);
   const [received, setReceived] = useState(false);
-
   const built = useMemo(
     () =>
       buildPayoutBody({
@@ -149,7 +152,7 @@ export const PayoutFormView = ({
             summary: wizard.summary,
             secondary: <BackButton onBack={wizard.onBack} />,
             showCancel: false,
-            saveLabel: 'Cadastrar',
+            saveLabel: 'Salvar',
           })}
       pending={save.pending}
       onSave={() => void submit()}
@@ -215,7 +218,7 @@ export const PayoutFormView = ({
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Qtd na data-com" hint="calculada pelos lançamentos">
+        <Field label="Qtd na data-com" hint="calculada pelas movimentações">
           {(control) => (
             <output
               id={control.id}

@@ -42,7 +42,7 @@ export const confirmPayout = (deps: ConfirmPayoutDeps) =>
         const transaction = await repositories.transactions.findById(id);
         if (transaction.isFailure()) return transaction;
         if (transaction.value === null) {
-          return failure(new NotFoundError(`Lançamento ${id} não encontrado`));
+          return failure(new NotFoundError(`Movimentação ${id} não encontrada`));
         }
 
         return success(transaction.value);
@@ -71,7 +71,7 @@ export const confirmPayout = (deps: ConfirmPayoutDeps) =>
         });
         if (updated.isFailure()) return updated;
         if (updated.value === null) {
-          return failure(new NotFoundError(`Lançamento ${id} não encontrado`));
+          return failure(new NotFoundError(`Movimentação ${id} não encontrada`));
         }
 
         const enqueued = await repositories.outbox.enqueue([
@@ -96,6 +96,6 @@ export const confirmPayout = (deps: ConfirmPayoutDeps) =>
           queued: enqueued.value[0] ?? null,
         });
       },
-      { lock: portfolioLock(found.portfolio_id) },
+      { locks: [portfolioLock(found.portfolio_id)] },
     );
   });

@@ -37,7 +37,9 @@ export type UpdateTransactionResult = {
   readonly queued: readonly EnqueuedEvent[];
 };
 
-export type UpdateTransactionDeps = { readonly unitOfWork: UnitOfWork };
+export type UpdateTransactionDeps = {
+  readonly unitOfWork: UnitOfWork;
+};
 
 /** O lançamento gravado, mesclado com o que a edição mudou. */
 const merged = (
@@ -73,7 +75,7 @@ const loadForUpdate = async (
   const found = await repositories.transactions.findById(id);
   if (found.isFailure()) return found;
   if (found.value === null) {
-    return failure(new NotFoundError(`Lançamento ${id} não encontrado`));
+    return failure(new NotFoundError(`Movimentação ${id} não encontrada`));
   }
 
   return success(found.value);
@@ -107,6 +109,12 @@ export const updateTransaction = (deps: UpdateTransactionDeps) =>
 
     return yield* await deps.unitOfWork.run<AppError, UpdateTransactionResult>(
       async (repositories) => {
+        const fresh = await repositories.transactions.findById(id);
+        if (fresh.isFailure()) return fresh;
+        if (fresh.value === null) {
+          return failure(new NotFoundError(`Movimentação ${id} não encontrada`));
+        }
+
         const prepared = await prepareUpdate(repositories, current, input, {
           create: true,
         });
@@ -131,8 +139,10 @@ export const updateTransaction = (deps: UpdateTransactionDeps) =>
         const updated = await repositories.transactions.update(id, patch);
         if (updated.isFailure()) return updated;
         if (updated.value === null) {
-          return failure(new NotFoundError(`Lançamento ${id} não encontrado`));
+          return failure(new NotFoundError(`Movimentação ${id} não encontrada`));
         }
+
+        const transaction = updated.value;
 
         const fromDate = minDateOnly(row.trade_date, current.trade_date);
         const origin =
@@ -155,12 +165,12 @@ export const updateTransaction = (deps: UpdateTransactionDeps) =>
         if (enqueued.isFailure()) return enqueued;
 
         return success({
-          transaction: updated.value,
+          transaction,
           preview: prepared.value.plan.preview,
           queued: enqueued.value,
         });
       },
-      { lock: portfolioLock(current.portfolio_id) },
+      { locks: [portfolioLock(current.portfolio_id)] },
     );
   });
 

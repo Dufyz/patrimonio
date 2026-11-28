@@ -165,7 +165,7 @@ describe('buildPayoutBody', () => {
     received: false,
   };
 
-  it('manda o valor por ação, sem quantidade: ela vem dos lançamentos', () => {
+  it('manda o valor por ação, sem quantidade: ela vem das movimentações', () => {
     const built = buildPayoutBody(payout);
 
     expect(built.ok).toBe(true);

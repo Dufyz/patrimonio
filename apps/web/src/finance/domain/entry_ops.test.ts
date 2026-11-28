@@ -67,7 +67,7 @@ describe('validação (RN-01, RN-03, RN-21)', () => {
     sourceId: 'itau-visa',
   };
 
-  it('um lançamento completo é válido', () => {
+  it('uma movimentação completo é válido', () => {
     expect(validateEntry(data, valid, TODAY)).toEqual({});
   });
 
@@ -81,7 +81,7 @@ describe('validação (RN-01, RN-03, RN-21)', () => {
     ]);
   });
 
-  it('data futura só vale em lançamento novo e entra como previsto', () => {
+  it('data futura só vale em movimentação novo e entra como previsto', () => {
     const future = { ...valid, date: '2026-10-25' };
     expect(validateEntry(data, future, TODAY, true)).toEqual({});
     const next = addEntry(data, future, TODAY);
@@ -189,7 +189,7 @@ describe('lançar previsto (RN-02, RN-12)', () => {
   });
 });
 
-describe('novo lançamento (FIN-307)', () => {
+describe('nova movimentação (FIN-307)', () => {
   const draft = {
     ...emptyEntryDraft(TODAY),
     description: 'Padaria',
@@ -209,7 +209,7 @@ describe('novo lançamento (FIN-307)', () => {
     expect(after.count - before.count).toBe(1);
   });
 
-  it('não cria lançamento inválido', () => {
+  it('não cria movimentação inválido', () => {
     expect(addEntry(data, { ...draft, description: '' }, TODAY)).toBe(data);
   });
 
@@ -277,7 +277,7 @@ describe('novo lançamento (FIN-307)', () => {
   });
 });
 
-describe('corrigir lançamentos (FIN-308)', () => {
+describe('corrigir movimentações (FIN-308)', () => {
   it('editar atualiza valor, data, categoria e origens', () => {
     const draft = {
       ...draftOfEntry(entry('l-internet'), TODAY),
@@ -309,7 +309,7 @@ describe('corrigir lançamentos (FIN-308)', () => {
     ).toBe(false);
   });
 
-  it('excluir lançamento avulso não cria skip', () => {
+  it('excluir movimentação avulso não cria skip', () => {
     expect(deleteEntries(data, ['l-freela']).skips).toContain('r-freela:2026-10');
     const solo = addEntry(
       data,

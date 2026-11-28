@@ -3,6 +3,8 @@ import type {
   CategoryResource,
   InstitutionResource,
 } from '@patrimonio/contracts';
+import { ETF_EXPOSURES, EXPOSURE_LABEL } from '@patrimonio/domain';
+import type { EtfExposure } from '@patrimonio/domain';
 import { useEffect, useMemo, useState } from 'react';
 
 import { fetchInstitutions } from '../../api/institutions.js';
@@ -40,7 +42,7 @@ import { useSubmit } from './use_submit.js';
  *
  * Mudar a categoria reclassifica todo o histórico do ativo e a alocação de
  * todas as carteiras que o têm — e é por isso que o aviso aparece assim que o
- * campo muda, e não depois do salvar. Excluir um ativo com lançamentos é
+ * campo muda, e não depois do salvar. Excluir um ativo com movimentações é
  * recusado pela `api`; a saída é arquivar, que o esconde das buscas e do
  * cadastro mas guarda o histórico.
  */
@@ -74,6 +76,7 @@ export const AssetDialog = ({
   const [name, setName] = useState(asset.name);
   const [sector, setSector] = useState(asset.sector ?? '');
   const [category, setCategory] = useState(asset.category_id ?? '');
+  const [exposure, setExposure] = useState<EtfExposure | ''>(asset.etf_exposure ?? '');
   const [categories, setCategories] = useState<readonly CategoryResource[]>([]);
   const [attempted, setAttempted] = useState(false);
 
@@ -220,6 +223,9 @@ export const AssetDialog = ({
         name: name.trim(),
         sector: sector.trim() === '' ? null : sector.trim(),
         category_id: category === '' ? null : category,
+        ...(asset.b3_type === 'etf'
+          ? { etf_exposure: exposure === '' ? null : exposure }
+          : {}),
         ...curvePatch(),
       }),
     () => onSaved(ticker.trim().toUpperCase()),
@@ -320,6 +326,27 @@ export const AssetDialog = ({
             )}
           </Field>
         </div>
+
+        {asset.b3_type === 'etf' ? (
+          <Field
+            label="O que o ETF expõe"
+            hint="define a classe dele em Estratégia e Posições; sem isso cai em Outros"
+          >
+            {(control) => (
+              <Select
+                {...control}
+                invalid={false}
+                value={exposure}
+                placeholder="Não definido"
+                options={ETF_EXPOSURES.map((value) => ({
+                  id: value,
+                  name: EXPOSURE_LABEL[value],
+                }))}
+                onChange={(event) => setExposure(event.target.value as EtfExposure | '')}
+              />
+            )}
+          </Field>
+        ) : null}
 
         {categoryChanged ? (
           <Callout tone="warning">
@@ -504,7 +531,7 @@ export const DeleteAssetDialog = ({
   readonly onOpenStatement: () => void;
 }): React.ReactElement => {
   // A `api` é quem sabe se há histórico. A tela tenta, e o que a recusa diz —
-  // lançamentos, posição aberta — vira o aviso, sem a tela contar por conta
+  // movimentações, posição aberta — vira o aviso, sem a tela contar por conta
   // própria o que o servidor vai decidir.
   const [refusal, setRefusal] = useState<string | null>(null);
 
@@ -514,7 +541,7 @@ export const DeleteAssetDialog = ({
         title={`${asset.ticker} não pode ser excluído`}
         subject={asset.ticker}
         blocked={`${refusal} Arquivar esconde o ativo das buscas e do cadastro, mas mantém o histórico e a rentabilidade passada.`}
-        blockedAction={{ label: 'Ver lançamentos', onClick: onOpenStatement }}
+        blockedAction={{ label: 'Ver movimentações', onClick: onOpenStatement }}
         onConfirm={() => Promise.resolve()}
         onClose={onClose}
         onDone={onDone}
@@ -525,7 +552,7 @@ export const DeleteAssetDialog = ({
   return (
     <DeleteDialog
       title={`Excluir ${asset.ticker}?`}
-      subtitle="Nenhum lançamento usa este ativo"
+      subtitle="Nenhuma movimentação usa este ativo"
       subject={`${asset.ticker} · ${asset.name}`}
       consequence="O cadastro é removido e o código volta a aparecer apenas na busca da base."
       confirmLabel="Excluir ativo"

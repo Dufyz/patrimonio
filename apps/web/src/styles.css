@@ -62,12 +62,15 @@
   --color-seg-active-ink: #2453c7;
 
   /* Sinal do resultado. Nunca sozinho: o número também leva sinal. */
-  --color-positive: #11804f;
+  --color-positive: #107c4c;
   --color-negative: #c2333f;
-  --color-attention: #a85f00;
+  --color-attention: #9c5700;
   --color-positive-soft: #e7f5ed;
   --color-negative-soft: #fdecee;
   --color-attention-soft: #fff5e5;
+  /* Azul é previsto e seleção (TEM-03). */
+  --color-planned: #2e63d8;
+  --color-planned-soft: #eaf0fc;
 
   /* Tipos de lançamento: fundo claro e texto escuro, sem competir com as categorias. */
   --color-type-buy: #eaf0fc;
@@ -172,7 +175,7 @@
 
   --color-ink: #ecedee;
   --color-ink-2: #a3a5aa;
-  --color-ink-3: #7d8087;
+  --color-ink-3: #868991;
 
   --color-accent: #8790ea;
   --color-accent-hover: #a0a7f0;
@@ -194,6 +197,8 @@
   --color-positive-soft: rgb(76 183 130 / 0.12);
   --color-negative-soft: rgb(229 100 111 / 0.11);
   --color-attention-soft: rgb(217 162 75 / 0.11);
+  --color-planned: #6f8fe6;
+  --color-planned-soft: #1c2640;
 
   --color-type-buy: rgb(135 144 234 / 0.15);
   --color-type-buy-ink: #b7bcf3;
@@ -384,4 +389,18 @@ body {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* NAV-05 · abaixo de 640 px o app oferece só consulta. */
+[data-consulta='true'] [data-launch] {
+  display: none;
+}
+
+/* Linha prevista: listrada na diagonal, como as pranchas, só com tokens do tema. */
+@utility planned-stripes {
+  background-image: repeating-linear-gradient(
+    135deg,
+    var(--color-panel) 0 5px,
+    var(--color-panel-2) 5px 6px
+  );
 }

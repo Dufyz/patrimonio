@@ -1,5 +1,5 @@
 /**
- * Falha de regra de negócio do motor. O código é estável (`ENTRY_SPLIT_MISMATCH`)
+ * Falha de regra de negócio do motor. O código é estável (`ENTRY_AMOUNT_MISMATCH`)
  * e a mensagem é em português; `application` a traduz para o erro HTTP.
  */
 export type FinRuleError = {

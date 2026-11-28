@@ -59,11 +59,27 @@ export const caixinhaResponseSchema = z.object({
   missing_days: z.array(dateOnly),
 });
 
-const redemptionBody = z.object({
-  trade_date: dateOnly,
-  /** Bruto a resgatar, antes do IR: é o que a caixinha debita. */
-  amount: nonNegativeDecimal,
-});
+/**
+ * O resgate pelo bruto (`amount`, o que a caixinha debita) ou pelo líquido
+ * (`net_amount`, o que cai na conta — o "valor solicitado" do banco). Com o
+ * comprovante, `tax_due` e `iof_due` (os dois) valem no lugar da estimativa.
+ */
+const redemptionBody = z
+  .object({
+    trade_date: dateOnly,
+    amount: nonNegativeDecimal.optional(),
+    net_amount: nonNegativeDecimal.optional(),
+    tax_due: nonNegativeDecimal.optional(),
+    iof_due: nonNegativeDecimal.optional(),
+  })
+  .refine((body) => (body.amount === undefined) !== (body.net_amount === undefined), {
+    message: 'Informe o valor bruto ou o líquido, um dos dois.',
+    path: ['amount'],
+  })
+  .refine((body) => (body.tax_due === undefined) === (body.iof_due === undefined), {
+    message: 'Informe IR e IOF juntos, como no comprovante.',
+    path: ['tax_due'],
+  });
 
 export const previewCaixinhaRedemptionSchema = z.object({
   params: scope,
@@ -94,6 +110,11 @@ export const caixinhaRedemptionPlanSchema = z.object({
   iof_due: decimalString,
   tax_due: decimalString,
   net_value: decimalString,
+  /** O IR e o IOF que o app estima: a sugestão quando os do comprovante são outros. */
+  estimated_tax_due: decimalString.optional(),
+  estimated_iof_due: decimalString.optional(),
+  /** IR e IOF vieram do comprovante. */
+  informed_taxes: z.boolean().optional(),
   insufficient: z.boolean(),
   available_gross: decimalString,
   incomplete: z.boolean(),

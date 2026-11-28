@@ -29,25 +29,44 @@ const low = <T extends string>(value: string | null): T | null =>
  * A foto inteira numa consulta. Dinheiro sai como texto (`::TEXT`): o JSON
  * numérico perderia a forma decimal exata.
  */
-const LOAD = `
-  SELECT jsonb_build_object(
+const SNAPSHOT_JSON = `jsonb_build_object(
     'categories', (SELECT COALESCE(jsonb_agg(to_jsonb(t) ORDER BY t.name), '[]') FROM fin_category t),
     'accounts', (SELECT COALESCE(jsonb_agg(to_jsonb(t) || jsonb_build_object(
         'opening_amount', t.opening_amount::TEXT) ORDER BY t.name), '[]') FROM fin_account t),
     'cards', (SELECT COALESCE(jsonb_agg(to_jsonb(t) || jsonb_build_object('limit_amount', t.limit_amount::TEXT) ORDER BY t.name), '[]') FROM fin_card t),
     'recurrings', (SELECT COALESCE(jsonb_agg(to_jsonb(t) || jsonb_build_object(
-        'amount', t.amount::TEXT, 'covers_up_to', t.covers_up_to::TEXT) ORDER BY t.day, t.name), '[]') FROM fin_recurring t),
+        'amount', t.amount::TEXT) ORDER BY t.day, t.name), '[]') FROM fin_recurring t),
     'skips', (SELECT COALESCE(jsonb_agg(to_jsonb(t)), '[]') FROM fin_recurring_skip t),
-    'entries', (SELECT COALESCE(jsonb_agg(to_jsonb(e) || jsonb_build_object(
-        'amount', e.amount::TEXT,
-        'payments', COALESCE((SELECT jsonb_agg(jsonb_build_object(
-            'source_type', p.source_type, 'source_id', p.source_id, 'amount', p.amount::TEXT,
-            'invoice_month', p.invoice_month) ORDER BY p.position)
-          FROM fin_entry_payment p WHERE p.entry_id = e.id), '[]')) ORDER BY e.date DESC, e.id DESC), '[]') FROM fin_entry e),
     'movements', (SELECT COALESCE(jsonb_agg(to_jsonb(t) || jsonb_build_object('amount', t.amount::TEXT) ORDER BY t.date, t.id), '[]') FROM fin_movement t),
     'card_items', (SELECT COALESCE(jsonb_agg(to_jsonb(t) || jsonb_build_object('amount', t.amount::TEXT) ORDER BY t.purchase_date, t.id), '[]') FROM fin_card_item t),
     'invoice_payments', (SELECT COALESCE(jsonb_agg(to_jsonb(t) || jsonb_build_object('amount', t.amount::TEXT) ORDER BY t.date, t.id), '[]') FROM fin_invoice_payment t)
-  ) AS snapshot
+  )`;
+
+/**
+ * Os lançamentos saem em consultas simples, sem o JSON intermediário: com cinco
+ * anos de histórico são vinte mil linhas, e agregá-las em `jsonb` para o Node
+ * desfazer custava mais que a leitura. Datas e dinheiro saem como texto.
+ */
+const LOAD = `
+  WITH snap AS (SELECT ${SNAPSHOT_JSON} AS snapshot)
+  SELECT 0 AS ord, snap.snapshot,
+         NULL::UUID AS id, NULL::TEXT AS kind, NULL::TEXT AS description, NULL::TEXT AS date,
+         NULL::UUID AS category_id, NULL::TEXT AS amount, NULL::TEXT AS status,
+         NULL::UUID AS recurring_id, NULL::UUID AS installment_group_id,
+         NULL::INTEGER AS installment_no, NULL::INTEGER AS installment_total,
+         NULL::TEXT AS installment_origin, NULL::TEXT AS note,
+         NULL::INTEGER AS version, NULL::TEXT AS p_source_type, NULL::UUID AS p_source_id,
+         NULL::TEXT AS p_amount, NULL::TEXT AS p_invoice_month, NULL::INTEGER AS p_position
+    FROM snap
+  UNION ALL
+  SELECT 1, NULL::JSONB, e.id, e.kind, e.description, e.date::TEXT, e.category_id,
+         e.amount::TEXT, e.status, e.recurring_id, e.installment_group_id,
+         e.installment_no, e.installment_total, e.installment_origin::TEXT,
+         e.note, e.version,
+         p.source_type, p.source_id, p.amount::TEXT, p.invoice_month, p.position
+    FROM fin_entry e
+    LEFT JOIN fin_entry_payment p ON p.entry_id = e.id
+   ORDER BY ord, date DESC NULLS LAST, id DESC NULLS LAST, p_position
 `;
 
 const installment = (row: Row): FinEntry['installment'] =>
@@ -71,6 +90,10 @@ export const parseSnapshot = (raw: Record<string, Row[]>): FinSnapshot => ({
     name: r['name'] as string,
     kind: low(r['kind'] as string) as FinCategory['kind'],
     color: r['color'] as string,
+    nature:
+      r['nature'] === null || r['nature'] === undefined
+        ? null
+        : (low(r['nature'] as string) as 'fixa' | 'livre'),
     archived: r['archived'] as boolean,
     version: r['version'] as number,
   })),
@@ -101,13 +124,10 @@ export const parseSnapshot = (raw: Record<string, Row[]>): FinSnapshot => ({
     id: r['id'] as string,
     name: r['name'] as string,
     kind: low(r['kind'] as string) as FinRecurring['kind'],
-    category_id: r['category_id'] as string,
+    category_id: (r['category_id'] as string | null) ?? null,
     source: source(r['source_type'], r['source_id']),
-    second_source:
-      r['second_source_id'] === null
-        ? null
-        : source(r['second_source_type'], r['second_source_id']),
-    covers_up_to: (r['covers_up_to'] as string | null) ?? null,
+    to_account_id: (r['to_account_id'] as string | null) ?? null,
+    note: (r['note'] as string | null) ?? null,
     day: r['day'] as number,
     mode: low(r['mode'] as string) as FinRecurring['mode'],
     amount: r['amount'] as string,
@@ -146,6 +166,7 @@ export const parseSnapshot = (raw: Record<string, Row[]>): FinSnapshot => ({
     description: r['description'] as string,
     note: (r['note'] as string | null) ?? null,
     transfer_id: (r['transfer_id'] as string | null) ?? null,
+    recurring_id: (r['recurring_id'] as string | null) ?? null,
   })),
   card_items: (raw['card_items'] ?? []).map((r): FinCardItem => ({
     id: r['id'] as string,
@@ -184,8 +205,28 @@ const split = <T>(rows: readonly T[], size = 500): T[][] => {
 export const createFinanceRepository = (sql: Connection): FinanceRepository => ({
   load: async () => {
     try {
-      const [row] = await sql.unsafe<{ snapshot: Record<string, Row[]> }[]>(LOAD);
-      return success(parseSnapshot(row?.snapshot ?? {}));
+      const joined = await sql.unsafe<Row[]>(LOAD);
+      const snapshot = (joined[0]?.['snapshot'] ?? {}) as Record<string, Row[]>;
+
+      // Uma linha por parte de pagamento: junta de volta no lançamento, na ordem.
+      const entries: Row[] = [];
+      for (const line of joined.slice(1)) {
+        const last = entries[entries.length - 1];
+        const entry =
+          last !== undefined && last['id'] === line['id']
+            ? last
+            : (entries[entries.push({ ...line, payments: [] }) - 1] as Row);
+        if (line['p_source_type'] !== null) {
+          (entry['payments'] as Row[]).push({
+            source_type: line['p_source_type'],
+            source_id: line['p_source_id'],
+            amount: line['p_amount'],
+            invoice_month: line['p_invoice_month'],
+          });
+        }
+      }
+
+      return success(parseSnapshot({ ...snapshot, entries }));
     } catch (error) {
       return failure(getRepositoryError(error));
     }
@@ -219,7 +260,8 @@ export const createFinanceRepository = (sql: Connection): FinanceRepository => (
       await del('fin_recurring', changes.recurrings.deletes);
       await del('fin_card', changes.cards.deletes);
       await del('fin_account', changes.accounts.deletes);
-      await del('fin_category', changes.categories.deletes);
+      // A categoria sai por último: a exclusão com destino (CAT-04) regrava antes
+      // os lançamentos e recorrentes que apontavam para ela.
 
       const guard = (expected: number, touched: number): void => {
         if (touched !== expected) throw new VersionConflict();
@@ -231,13 +273,14 @@ export const createFinanceRepository = (sql: Connection): FinanceRepository => (
           name: r.name,
           kind: up(r.kind),
           color: r.color,
+          nature: up(r.nature ?? null),
           archived: r.archived,
           version: r.version,
         }));
         const out = await sql`
           INSERT INTO fin_category ${sql(rows)}
           ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, kind = EXCLUDED.kind, color = EXCLUDED.color,
-            archived = EXCLUDED.archived, version = fin_category.version + 1
+            nature = EXCLUDED.nature, archived = EXCLUDED.archived, version = fin_category.version + 1
             WHERE fin_category.version = EXCLUDED.version
           RETURNING id`;
         guard(rows.length, out.length);
@@ -260,7 +303,8 @@ export const createFinanceRepository = (sql: Connection): FinanceRepository => (
           INSERT INTO fin_account ${sql(rows)}
           ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, type = EXCLUDED.type, institution = EXCLUDED.institution,
             role = EXCLUDED.role, role_tag = EXCLUDED.role_tag, opening_amount = EXCLUDED.opening_amount,
-            opening_date = EXCLUDED.opening_date, archived = EXCLUDED.archived, version = fin_account.version + 1
+            opening_date = EXCLUDED.opening_date,
+            archived = EXCLUDED.archived, version = fin_account.version + 1
             WHERE fin_account.version = EXCLUDED.version
           RETURNING id`;
         guard(rows.length, out.length);
@@ -296,10 +340,8 @@ export const createFinanceRepository = (sql: Connection): FinanceRepository => (
           category_id: r.category_id,
           source_type: up(r.source.type),
           source_id: r.source.id,
-          split: r.second_source !== null,
-          second_source_type: up(r.second_source?.type ?? null),
-          second_source_id: r.second_source?.id ?? null,
-          covers_up_to: r.covers_up_to,
+          to_account_id: r.to_account_id ?? null,
+          note: r.note ?? null,
           day: r.day,
           mode: up(r.mode),
           amount: r.amount,
@@ -309,9 +351,8 @@ export const createFinanceRepository = (sql: Connection): FinanceRepository => (
         const out = await sql`
           INSERT INTO fin_recurring ${sql(rows)}
           ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, kind = EXCLUDED.kind, category_id = EXCLUDED.category_id,
-            source_type = EXCLUDED.source_type, source_id = EXCLUDED.source_id, split = EXCLUDED.split,
-            second_source_type = EXCLUDED.second_source_type, second_source_id = EXCLUDED.second_source_id,
-            covers_up_to = EXCLUDED.covers_up_to, day = EXCLUDED.day, mode = EXCLUDED.mode, amount = EXCLUDED.amount,
+            source_type = EXCLUDED.source_type, source_id = EXCLUDED.source_id,
+            to_account_id = EXCLUDED.to_account_id, note = EXCLUDED.note, day = EXCLUDED.day, mode = EXCLUDED.mode, amount = EXCLUDED.amount,
             active = EXCLUDED.active, version = fin_recurring.version + 1
             WHERE fin_recurring.version = EXCLUDED.version
           RETURNING id`;
@@ -381,12 +422,13 @@ export const createFinanceRepository = (sql: Connection): FinanceRepository => (
           description: r.description,
           note: r.note,
           transfer_id: r.transfer_id,
+          recurring_id: r.recurring_id ?? null,
         }));
         await sql`
           INSERT INTO fin_movement ${sql(rows)}
           ON CONFLICT (id) DO UPDATE SET date = EXCLUDED.date, account_id = EXCLUDED.account_id, kind = EXCLUDED.kind,
             amount = EXCLUDED.amount, description = EXCLUDED.description, note = EXCLUDED.note,
-            transfer_id = EXCLUDED.transfer_id`;
+            transfer_id = EXCLUDED.transfer_id, recurring_id = EXCLUDED.recurring_id`;
       }
 
       for (const chunk of split(changes.card_items.upserts)) {
@@ -435,6 +477,8 @@ export const createFinanceRepository = (sql: Connection): FinanceRepository => (
           ON CONFLICT (id) DO UPDATE SET account_id = EXCLUDED.account_id, date = EXCLUDED.date,
             amount = EXCLUDED.amount, posted = EXCLUDED.posted`;
       }
+
+      await del('fin_category', changes.categories.deletes);
 
       return success(undefined);
     } catch (error) {

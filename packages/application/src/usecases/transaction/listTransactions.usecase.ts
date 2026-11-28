@@ -19,7 +19,7 @@ export const getTransaction = (deps: ListTransactionsDeps) =>
     const transaction = yield* await deps.transactions.findById(id);
 
     if (transaction === null) {
-      return yield* failure(new NotFoundError(`Lançamento ${id} não encontrado`));
+      return yield* failure(new NotFoundError(`Movimentação ${id} não encontrada`));
     }
 
     return transaction;

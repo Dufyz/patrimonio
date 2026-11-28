@@ -18,7 +18,9 @@ import type { Connection } from '../postgresql.js';
 
 const parseUndoFromDB = (row: Row): TransactionUndo => {
   const payload = row['payload'];
-  const rows = (typeof payload === 'string' ? JSON.parse(payload) : payload) as Row[];
+  const parsed = typeof payload === 'string' ? JSON.parse(payload) : payload;
+  // O formato antigo era só a lista de linhas; o novo as guarda em `transactions`.
+  const rows = (Array.isArray(parsed) ? parsed : parsed.transactions) as Row[];
 
   return {
     id: asString(row, 'id'),
@@ -40,7 +42,7 @@ export const createTransactionUndoRepository = (
         INSERT INTO transaction_undo
           (id, transaction_id, portfolio_id, payload, from_date, expires_at)
         VALUES (${uuidv7()}, ${draft.transaction_id}, ${draft.portfolio_id},
-                ${JSON.stringify(draft.transactions)}::TEXT::JSONB,
+                ${JSON.stringify({ transactions: draft.transactions })}::TEXT::JSONB,
                 ${draft.from_date}, ${draft.expires_at})
         RETURNING *
       `;

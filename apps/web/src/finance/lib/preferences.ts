@@ -5,7 +5,7 @@ import type { Storageish } from '../../lib/preferences.js';
  * FIN-007 · O que persiste por dispositivo.
  *
  * Persistem: tema, barra lateral recolhida, ocultar valores, colunas visíveis
- * por tela (`lib/columns.ts`) e o último agrupamento de Lançamentos. Período e
+ * por tela (`lib/columns.ts`) e o último agrupamento de Movimentações. Período e
  * filtros **não** persistem: ao abrir, o período é o mês corrente e os filtros
  * estão limpos. Se o armazenamento do navegador estiver indisponível, o app
  * funciona com os padrões — toda leitura aqui é defensiva.

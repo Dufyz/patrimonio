@@ -1,10 +1,7 @@
 import { Decimal } from 'decimal.js';
 
 import { benchmarkSeries } from '../quota/benchmark.js';
-import type {
-  BenchmarkDefinition,
-  FactorsByIndex,
-} from '../quota/benchmark.js';
+import type { BenchmarkDefinition, FactorsByIndex } from '../quota/benchmark.js';
 import { returnPct } from '../quota/windows.js';
 import type { QuotaPoint } from '../quota/windows.js';
 
@@ -33,11 +30,7 @@ const PCT_DP = 2;
 
 /** `acumulado − 1`, em percentual. O acumulado nasce em 1 no dia da base. */
 const accumulatedPct = (accumulated: string): string =>
-  new Decimal(accumulated)
-    .minus(1)
-    .times(100)
-    .toDecimalPlaces(PCT_DP)
-    .toFixed(PCT_DP);
+  new Decimal(accumulated).minus(1).times(100).toDecimalPlaces(PCT_DP).toFixed(PCT_DP);
 
 /** Os dias do calendário depois da base e até o fim, inclusive. */
 export const datesBetween = (

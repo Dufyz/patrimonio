@@ -280,7 +280,7 @@ export const createTransaction = (deps: CreateTransactionDeps) =>
 
         const transaction = inserted.value[0];
         if (transaction === undefined) {
-          return failure(new BadRequestError('O lançamento não pôde ser gravado'));
+          return failure(new BadRequestError('A movimentação não pôde ser gravada'));
         }
 
         // O evento vai na mesma transação do lançamento: ou os dois existem, ou
@@ -339,7 +339,7 @@ export const prepareTransaction = async (
   if (asset.isFailure()) return asset;
 
   if (asset.value === null) {
-    return failure(new BadRequestError('Este tipo de lançamento precisa de um ativo'));
+    return failure(new BadRequestError('Este tipo de movimentação precisa de um ativo'));
   }
 
   // Na caixinha a quantidade é o principal (R$ 1,00 por unidade): é assim que o

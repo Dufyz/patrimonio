@@ -1,5 +1,6 @@
 import { useState } from 'react';
 
+import { MoneyInput } from './entry/fields.js';
 import { Button } from '../components/primitives.js';
 import { parseBudgetInput } from '../lib/goals_overview.js';
 
@@ -32,15 +33,13 @@ export const BudgetForm = ({
     >
       <label className="flex items-center gap-2 text-ink-2">
         Quanto posso aportar por mês
-        <span className="tabular flex h-control items-center gap-1 rounded-control border border-line bg-panel px-2">
-          R$
-          <input
-            inputMode="decimal"
+        <span className="w-36">
+          <MoneyInput
+            invalid={invalid}
             aria-invalid={invalid}
             value={draft}
             placeholder={placeholder}
             onChange={(event) => setDraft(event.target.value)}
-            className="w-24 bg-transparent text-right outline-none"
           />
         </span>
       </label>

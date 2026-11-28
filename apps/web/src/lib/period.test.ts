@@ -1,3 +1,4 @@
+import type { DateOnly } from '@patrimonio/domain';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -42,13 +43,13 @@ describe('período', () => {
     });
   });
 
-  it('"início" usa a data do primeiro lançamento da carteira', () => {
+  it('"início" usa a data do primeiro movimentação da carteira', () => {
     expect(
       resolvePeriod({ kind: 'preset', preset: 'inicio' }, HOJE, '2021-03-15').from,
     ).toBe('2021-03-15');
   });
 
-  it('carteira sem lançamento nenhum não inventa um começo', () => {
+  it('carteira sem movimentação nenhum não inventa um começo', () => {
     expect(resolvePeriod({ kind: 'preset', preset: 'inicio' }, HOJE, null)).toEqual({
       from: HOJE,
       to: HOJE,
@@ -97,5 +98,22 @@ describe('período', () => {
     expect(decodePeriod('2026-10-06..2026-09-01')).toEqual(DEFAULT_PERIOD);
     expect(decodePeriod('2026-13-01..2026-10-06')).toEqual(DEFAULT_PERIOD);
     expect(decodePeriod(null)).toEqual(DEFAULT_PERIOD);
+  });
+});
+
+describe('VGR-12 · returnsPeriod', () => {
+  const hoje = '2026-11-11' as DateOnly;
+  it('carteira com menos de 12 meses cai para o YTD', async () => {
+    const { returnsPeriod } = await import('./period.js');
+    expect(returnsPeriod(hoje, '2026-06-01' as DateOnly)).toEqual({
+      kind: 'preset',
+      preset: 'ytd',
+    });
+  });
+  it('a janela é sempre 12M, qualquer que seja o período da página', async () => {
+    const { returnsPeriod } = await import('./period.js');
+    const twelve = { kind: 'preset', preset: '12m' };
+    expect(returnsPeriod(hoje, '2024-01-02' as DateOnly)).toEqual(twelve);
+    expect(returnsPeriod(hoje, null)).toEqual(twelve);
   });
 });

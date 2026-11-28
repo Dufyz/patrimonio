@@ -11,11 +11,11 @@
 export const FIN_KINDS = ['receita', 'despesa'] as const;
 export type FinKind = (typeof FIN_KINDS)[number];
 
-export const FIN_ACCOUNT_TYPES = [
-  'corrente',
-  'poupanca',
-  'carteira',
-] as const;
+/** Transferência recorrente: conta → conta, sem categoria; gera a transferência do mês. */
+export const FIN_RECURRING_KINDS = ['receita', 'despesa', 'transferencia'] as const;
+export type FinRecurringKind = (typeof FIN_RECURRING_KINDS)[number];
+
+export const FIN_ACCOUNT_TYPES = ['corrente', 'poupanca', 'carteira'] as const;
 export type FinAccountType = (typeof FIN_ACCOUNT_TYPES)[number];
 
 export const FIN_SOURCE_TYPES = ['conta', 'cartao'] as const;
@@ -48,12 +48,17 @@ export const FIN_CHARGE_SUBTYPES = ['juros', 'multa', 'iof', 'anuidade'] as cons
 export type FinCardItemSubtype =
   (typeof FIN_CREDIT_SUBTYPES)[number] | (typeof FIN_CHARGE_SUBTYPES)[number];
 
+export const FIN_CATEGORY_NATURES = ['fixa', 'livre'] as const;
+export type FinCategoryNature = (typeof FIN_CATEGORY_NATURES)[number];
+
 export type FinCategory = {
   readonly id: string;
   readonly name: string;
   readonly kind: FinKind;
   /** Identificador da paleta (`violet`), nunca um hexadecimal. */
   readonly color: string;
+  /** Só despesa: fixa ou livre (CAT-04). Receita não tem natureza. */
+  readonly nature?: FinCategoryNature | null | undefined;
   readonly archived: boolean;
   readonly version: number;
 };
@@ -67,7 +72,7 @@ export type FinAccount = {
   readonly role: string;
   readonly role_tag: string | null;
   readonly opening_amount: string;
-  /** Movimentações anteriores a esta data não entram no saldo. */
+  /** Lançamentos anteriores a esta data não entram no saldo. */
   readonly opening_date: string;
   readonly archived: boolean;
   readonly version: number;
@@ -90,12 +95,15 @@ export type FinSource = { readonly type: FinSourceType; readonly id: string };
 export type FinRecurring = {
   readonly id: string;
   readonly name: string;
-  readonly kind: FinKind;
-  readonly category_id: string;
+  readonly kind: FinRecurringKind;
+  /** Nulo só na transferência, que não é receita nem despesa. */
+  readonly category_id: string | null;
+  /** Na transferência, a conta de origem; nos demais, a forma de pagamento. */
   readonly source: FinSource;
-  readonly second_source: FinSource | null;
-  /** Divisão: quanto a primeira origem cobre; a segunda paga o resto (RN-20, RN-21). */
-  readonly covers_up_to: string | null;
+  /** Só transferência: a conta de destino. */
+  readonly to_account_id?: string | null | undefined;
+  /** Anotações livres do recorrente. */
+  readonly note?: string | null | undefined;
   readonly day: number;
   readonly mode: FinRecurringMode;
   readonly amount: string;
@@ -119,6 +127,15 @@ export type FinInstallment = {
   /** A data da compra original, que a fatura exibe em todas as parcelas. */
   readonly origin: string;
 };
+
+/**
+ * O previsto sem data (ainda não se sabe quando acontece): a data guardada é
+ * este marcador, fora de qualquer período. Nunca entra em totais, saldo previsto
+ * nem fatura; só aparece na seção "Previstos sem data" de Lançamentos.
+ */
+export const UNDATED_DATE = '9999-12-31';
+
+export const isUndatedDate = (date: string): boolean => date === UNDATED_DATE;
 
 export type FinEntry = {
   readonly id: string;
@@ -146,6 +163,8 @@ export type FinMovement = {
   readonly description: string;
   readonly note: string | null;
   readonly transfer_id: string | null;
+  /** A transferência gerada por um recorrente (as duas pernas levam o vínculo). */
+  readonly recurring_id?: string | null | undefined;
 };
 
 /** Item que só existe na fatura (RN-46). `amount` é sempre positivo; o tipo diz se soma ou abate. */

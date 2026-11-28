@@ -74,6 +74,9 @@ export type PortfolioRepository = {
 
   readonly remove: (id: string) => Promise<Either<AppError, boolean>>;
 
+  /** Grava `sort_order` pela posição de cada id, numa transação só. */
+  readonly reorder: (ids: readonly string[]) => Promise<Either<AppError, number>>;
+
   readonly contentSummary: (id: string) => Promise<Either<AppError, PortfolioContent>>;
 
   /**
@@ -111,6 +114,15 @@ export type PortfolioRepository = {
    * é o trigger diferido do banco — por isso apagar e regravar na mesma
    * transação é seguro.
    */
+  /** A tolerância do desvio da estratégia desta carteira, em pontos percentuais. */
+  readonly setTolerance: (
+    id: string,
+    tolerancePp: string,
+  ) => Promise<Either<AppError, void>>;
+
+  /** Marca a carteira como alterada: é a versão que a estratégia confere no `If-Match`. */
+  readonly touch: (id: string) => Promise<Either<AppError, void>>;
+
   readonly replaceTargets: (
     portfolioId: string,
     targets: readonly StrategyTargetWrite[],

@@ -7,7 +7,7 @@ import type { Storageish } from './preferences.js';
 
 /**
  * O plano de aportes fica neste navegador, como as outras preferências de
- * leitura: é uma hipótese, não um lançamento. O contrato é só `InvestmentPlan`;
+ * leitura: é uma hipótese, não uma movimentação. O contrato é só `InvestmentPlan`;
  * trocar o `localStorage` por uma rota da `api` mexe neste arquivo e em mais
  * nenhum.
  */

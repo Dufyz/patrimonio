@@ -1,4 +1,5 @@
 import type { AssetPageResource } from '@patrimonio/contracts';
+import axe from 'axe-core';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
@@ -45,6 +46,7 @@ const resource = (overrides: Partial<AssetPageResource> = {}): AssetPageResource
     name: 'Itaú Unibanco PN',
     origin: 'market',
     b3_type: 'stock',
+    etf_exposure: null,
     sector: 'Bancos',
     price_source: 'auto',
     category_id: 'cccc1111-1111-4111-8111-111111111111',
@@ -309,9 +311,9 @@ describe('o cabeçalho', () => {
 
     expect(await screen.findByRole('heading', { name: 'ITUB4' })).toBeInTheDocument();
     expect(screen.getByText('Itaú Unibanco PN')).toBeInTheDocument();
-    expect(screen.getByText('R$ 36,84')).toBeInTheDocument();
+    expect(screen.getAllByText('R$ 36,84').length).toBeGreaterThan(0);
     expect(screen.getAllByText(signed('+0,82%')).length).toBeGreaterThan(0);
-    expect(screen.getByText(/B3 06\/10/)).toBeInTheDocument();
+    expect(screen.getByText(/preço D-1 de 06\/10/)).toBeInTheDocument();
   });
 
   it('as pastilhas dizem categoria, setor e onde está custodiado', async () => {
@@ -334,7 +336,7 @@ describe('o cabeçalho', () => {
 });
 
 describe('a posição', () => {
-  it('a faixa de números traz as quatro células e a linha de apoio da prancha', async () => {
+  it('a faixa de ação traz Quantidade, Preço médio, Preço D-1, Valor, Resultado e Proventos (POS-04)', async () => {
     show();
     await screen.findByRole('heading', { name: 'ITUB4' });
 
@@ -342,21 +344,27 @@ describe('a posição', () => {
     const dentro = within(faixa);
 
     const labels = [
-      'Valor atualizado',
-      'Valor investido',
+      'Quantidade',
+      'Preço médio',
+      'Preço D-1',
+      'Valor',
       'Resultado',
+      'Proventos recebidos',
       'Peso na carteira',
       'Rentabilidade (TWR)',
       'Rentabilidade (TIR)',
-      'Proventos recebidos',
     ];
     for (const label of labels) expect(dentro.getByText(label)).toBeInTheDocument();
     expect(faixa.querySelectorAll('dt')).toHaveLength(labels.length);
 
     expect(dentro.getByText('R$ 14.550,00')).toBeInTheDocument();
     expect(dentro.getByText('R$ 18.420,00')).toBeInTheDocument();
-    expect(dentro.getByText(/preço médio/)).toHaveTextContent('R$ 29,10');
-    expect(dentro.getByText(/ações ×/)).toHaveTextContent('500');
+    expect(
+      dentro.getByText('Preço médio').parentElement?.parentElement,
+    ).toHaveTextContent('R$ 29,10');
+    expect(dentro.getByText('Quantidade').parentElement?.parentElement).toHaveTextContent(
+      '500 ações',
+    );
     expect(dentro.getAllByText(signed('+23,1%')).length).toBeGreaterThan(0);
     expect(dentro.getAllByText(signed('+18,4%')).length).toBeGreaterThan(0);
     expect(dentro.getByText('5,8%')).toBeInTheDocument();
@@ -545,7 +553,7 @@ describe('os proventos', () => {
 });
 
 describe('o histórico', () => {
-  it('traz data, tipo, quantidade, preço e valor em uma linha por lançamento', async () => {
+  it('traz data, tipo, quantidade, preço e valor em uma linha por movimentação', async () => {
     show();
     await screen.findByRole('heading', { name: 'ITUB4' });
 
@@ -557,10 +565,10 @@ describe('o histórico', () => {
     expect(within(compra).getByText('50')).toBeInTheDocument();
     expect(within(compra).getAllByText(signed('R$ 35,10')).length).toBeGreaterThan(0);
     expect(screen.getAllByText(signed('+R$ 96,12')).length).toBeGreaterThan(0);
-    expect(screen.getByText('24 lançamentos')).toBeInTheDocument();
+    expect(screen.getByText('24 movimentações')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Histórico' })).toBeInTheDocument();
     expect(
-      screen.queryByRole('heading', { name: 'Lançamentos' }),
+      screen.queryByRole('heading', { name: 'Movimentações' }),
     ).not.toBeInTheDocument();
   });
 
@@ -638,6 +646,21 @@ describe('o que ainda não existe', () => {
   });
 });
 
+describe('POS-07 · atalho N', () => {
+  it('N abre o modal já neste ativo', async () => {
+    const user = userEvent.setup();
+    show();
+    await screen.findByRole('heading', { name: 'ITUB4' });
+    entry.openEntry.mockClear();
+
+    await user.keyboard('n');
+
+    expect(entry.openEntry).toHaveBeenCalledWith(
+      expect.objectContaining({ asset: expect.objectContaining({ label: 'ITUB4' }) }),
+    );
+  });
+});
+
 describe('o endereço velho', () => {
   it('ativo inexistente diz que não existe, e não que a api caiu', async () => {
     answerWith({ status: 404 });
@@ -699,6 +722,25 @@ describe('título de renda fixa', () => {
     },
   });
 
+  it('POS-06: a faixa do CDB traz Aplicado, Valor na curva, Resultado, Taxa, Vencimento e prazo', async () => {
+    answerWith(cdb);
+    show();
+    await screen.findByRole('heading', { name: 'Rendimento acumulado' });
+
+    const faixa = within(screen.getByRole('region', { name: 'Posição' }));
+    for (const label of [
+      'Aplicado',
+      'Valor na curva',
+      'Resultado',
+      'Taxa contratada',
+      'Vencimento',
+      'Dias até o vencimento',
+    ]) {
+      expect(faixa.getByText(label)).toBeInTheDocument();
+    }
+    expect(faixa.getByText('01/10/2031')).toBeInTheDocument();
+  });
+
   it('o gráfico é o do rendimento acumulado, e não o do preço', async () => {
     answerWith(cdb);
     show();
@@ -728,5 +770,23 @@ describe('título de renda fixa', () => {
     );
     expect(screen.getByText('Vencimento')).toBeInTheDocument();
     expect(screen.queryByText('Preço médio')).not.toBeInTheDocument();
+  });
+});
+
+describe('POS-11 · acessibilidade da página do ativo nos dois temas', () => {
+  it.each(['light', 'dark'])('sem violação AA (tema %s)', async (theme) => {
+    document.documentElement.dataset['theme'] = theme;
+    answerWith(resource());
+    const { container } = show();
+    await screen.findByRole('heading', { name: 'ITUB4' });
+    const result = await axe.run(container, {
+      runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa'] },
+      rules: { 'color-contrast': { enabled: false }, region: { enabled: false } },
+    });
+    expect(
+      result.violations.map(
+        (v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(' | ')}`,
+      ),
+    ).toEqual([]);
   });
 });

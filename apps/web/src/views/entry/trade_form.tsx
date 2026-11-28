@@ -18,7 +18,7 @@ import type {
 } from '../../lib/entry.js';
 import type { AssetSearch, PickedAsset } from './asset_picker.js';
 import { AssetPicker } from './asset_picker.js';
-import { EffectPanel } from './effect_table.js';
+import { EffectPanel } from '../../components/effect_table.js';
 import {
   Field,
   Input,
@@ -76,7 +76,7 @@ export const TradeFormView = ({
     institutionId: string | null,
   ) => void;
   readonly onCancel: () => void;
-  /** No assistente do lançamento: o resumo, o Voltar e o "salvar e novo". */
+  /** No assistente da movimentação: o resumo, o Voltar e o "salvar e novo". */
   readonly wizard?: EntryWizard | undefined;
 }): React.ReactElement => {
   const [asset, setAsset] = useState<PickedAsset | null>(seed.asset ?? null);
@@ -88,7 +88,6 @@ export const TradeFormView = ({
   const [portfolioId, setPortfolioId] = useState(seed.portfolioId);
   const [institutionId, setInstitutionId] = useState(seed.institutionId);
   const [generation, setGeneration] = useState(0);
-
   const built = useMemo(
     () =>
       buildTradeBody(kind, {
@@ -155,7 +154,7 @@ export const TradeFormView = ({
             summary: wizard.summary,
             secondary: <BackButton onBack={wizard.onBack} />,
             showCancel: false,
-            saveLabel: 'Cadastrar',
+            saveLabel: 'Salvar',
           })}
       pending={save.pending}
       canSave={!save.pending}

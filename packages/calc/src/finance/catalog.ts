@@ -5,6 +5,8 @@ import type {
   FinCategory,
   FinKind,
   FinRecurring,
+  FinCategoryNature,
+  FinRecurringKind,
   FinRecurringMode,
   FinSnapshot,
   FinSource,
@@ -46,7 +48,14 @@ export type CategoryInput = {
   readonly name: string;
   readonly kind: FinKind;
   readonly color: string;
+  readonly nature?: FinCategoryNature | null | undefined;
 };
+
+/** Receita não tem natureza; despesa pode ser fixa ou livre (CAT-04). */
+const natureError = (input: CategoryInput): FinRuleError | undefined =>
+  input.nature != null && input.kind !== 'despesa'
+    ? rule('CATEGORY_NATURE_INVALID', 'Só despesa tem natureza.', { field: 'nature' })
+    : undefined;
 
 const nameTaken = (data: FinSnapshot, input: CategoryInput, exceptId?: string): boolean =>
   data.categories.some(
@@ -79,11 +88,14 @@ export const createCategory = (
       }),
     ]);
   }
+  const invalidNature = natureError(input);
+  if (invalidNature !== undefined) return failure([invalidNature]);
   const category: FinCategory = {
     id: newId(),
     name: input.name.trim(),
     kind: input.kind,
     color: input.color,
+    nature: input.kind === 'despesa' ? (input.nature ?? null) : null,
     archived: false,
     version: 1,
   };
@@ -115,9 +127,11 @@ export const updateCategory = (
       }),
     ]);
   }
+  const invalidNature = natureError(input);
+  if (invalidNature !== undefined) return failure([invalidNature]);
   if (input.kind !== current.kind && categoryUsage(data, id) > 0) {
     return failure([
-      rule('CATEGORY_IN_USE', 'O tipo de uma categoria com lançamentos não muda.', {
+      rule('CATEGORY_IN_USE', 'O tipo de uma categoria com movimentações não muda.', {
         field: 'kind',
         status: 409,
       }),
@@ -127,7 +141,13 @@ export const updateCategory = (
     ...data,
     categories: data.categories.map((category) =>
       category.id === id
-        ? { ...category, name: input.name.trim(), kind: input.kind, color: input.color }
+        ? {
+            ...category,
+            name: input.name.trim(),
+            kind: input.kind,
+            color: input.color,
+            nature: input.kind === 'despesa' ? (input.nature ?? null) : null,
+          }
         : category,
     ),
   });
@@ -168,6 +188,49 @@ export const removeCategory = (data: FinSnapshot, id: string): Result<FinSnapsho
   return success({
     ...data,
     categories: data.categories.filter((category) => category.id !== id),
+  });
+};
+
+/**
+ * CAT-04 · Excluir com destino: lançamentos, recorrentes e itens de fatura vão
+ * para a categoria de destino e a categoria sai, tudo no mesmo snapshot — quem
+ * persiste o faz numa transação só, e falha desfaz tudo.
+ */
+export const removeCategoryMoving = (
+  data: FinSnapshot,
+  id: string,
+  moveTo: string,
+): Result<FinSnapshot> => {
+  const source = findCategory(data, id);
+  if (source === undefined) {
+    return failure([notFound('CATEGORY_NOT_FOUND', 'Categoria não encontrada.')]);
+  }
+  const target = findCategory(data, moveTo);
+  if (target === undefined || moveTo === id) {
+    return failure([
+      rule('CATEGORY_NOT_FOUND', 'Escolha outra categoria como destino.', {
+        field: 'move_to',
+        status: target === undefined ? 404 : 422,
+      }),
+    ]);
+  }
+  if (target.kind !== source.kind) {
+    return failure([
+      rule('CATEGORY_KIND_MISMATCH', 'O destino precisa ser do mesmo tipo.', {
+        field: 'move_to',
+      }),
+    ]);
+  }
+  const retarget = <T extends { readonly category_id: string | null }>(row: T): T =>
+    row.category_id === id ? { ...row, category_id: moveTo } : row;
+  return success({
+    ...data,
+    categories: data.categories.filter((category) => category.id !== id),
+    entries: data.entries.map(retarget),
+    recurrings: data.recurrings.map(retarget),
+    card_items: data.card_items.map((item) =>
+      item.category_id === id ? { ...item, category_id: moveTo } : item,
+    ),
   });
 };
 
@@ -282,15 +345,11 @@ export const accountUsage = (data: FinSnapshot, id: string): number =>
     e.payments.some((p) => p.source_type === 'conta' && p.source_id === id),
   ).length +
   data.recurrings.filter(
-    (r) =>
-      (r.source.type === 'conta' && r.source.id === id) ||
-      (r.second_source?.type === 'conta' && r.second_source.id === id),
+    (r) => (r.source.type === 'conta' && r.source.id === id) || r.to_account_id === id,
   ).length +
   data.cards.filter((card) => card.pay_account_id === id).length +
   data.invoice_payments.filter((payment) => payment.account_id === id).length +
-  data.movements.filter(
-    (movement) => movement.account_id === id,
-  ).length;
+  data.movements.filter((movement) => movement.account_id === id).length;
 
 export const setAccountArchived = (
   data: FinSnapshot,
@@ -418,11 +477,7 @@ export const cardUsage = (data: FinSnapshot, id: string): number =>
   ).length +
   data.card_items.filter((item) => item.card_id === id).length +
   data.invoice_payments.filter((payment) => payment.card_id === id).length +
-  data.recurrings.filter(
-    (r) =>
-      (r.source.type === 'cartao' && r.source.id === id) ||
-      (r.second_source?.type === 'cartao' && r.second_source.id === id),
-  ).length;
+  data.recurrings.filter((r) => r.source.type === 'cartao' && r.source.id === id).length;
 
 export const createCard = (
   data: FinSnapshot,
@@ -505,15 +560,68 @@ export const removeCard = (data: FinSnapshot, id: string): Result<FinSnapshot> =
 
 export type RecurringInput = {
   readonly name: string;
-  readonly kind: FinKind;
-  readonly category_id: string;
+  readonly kind: FinRecurringKind;
+  readonly category_id?: string | null | undefined;
   readonly source: FinSource;
-  readonly second_source?: FinSource | null | undefined;
-  readonly covers_up_to?: string | null | undefined;
+  /** Só transferência: a conta de destino. */
+  readonly to_account_id?: string | null | undefined;
+  readonly note?: string | null | undefined;
   readonly day: number;
   readonly mode: FinRecurringMode;
   readonly amount: string;
   readonly active?: boolean | undefined;
+};
+
+/** Transferência recorrente: conta → conta ativas e diferentes, sem categoria nem divisão. */
+const transferErrors = (
+  data: FinSnapshot,
+  input: RecurringInput,
+): readonly FinRuleError[] => {
+  const errors: FinRuleError[] = [];
+  const active = (id: string | null | undefined) => {
+    const account = id == null ? undefined : findAccount(data, id);
+    return account !== undefined && !account.archived;
+  };
+  if (input.source.type !== 'conta' || !active(input.source.id)) {
+    errors.push(
+      rule('RECURRING_SOURCE_INVALID', 'Escolha uma conta de origem ativa.', {
+        field: 'source',
+      }),
+    );
+  }
+  if (!active(input.to_account_id)) {
+    errors.push(
+      rule('RECURRING_DESTINATION_INVALID', 'Escolha uma conta de destino ativa.', {
+        field: 'to_account_id',
+      }),
+    );
+  } else if (input.to_account_id === input.source.id) {
+    errors.push(
+      rule('RECURRING_SAME_ACCOUNT', 'Origem e destino precisam ser contas diferentes.', {
+        field: 'to_account_id',
+      }),
+    );
+  }
+  if (input.category_id != null) {
+    errors.push(
+      rule('RECURRING_CATEGORY_NOT_ALLOWED', 'Transferência não tem categoria.', {
+        field: 'category_id',
+      }),
+    );
+  }
+  if (!validDay(input.day)) {
+    errors.push(
+      rule('RECURRING_DAY_INVALID', 'Informe um dia de 1 a 31.', { field: 'day' }),
+    );
+  }
+  if (!positiveMoney(input.amount)) {
+    errors.push(
+      rule('RECURRING_AMOUNT_INVALID', 'Informe um valor maior que zero.', {
+        field: 'amount',
+      }),
+    );
+  }
+  return errors;
 };
 
 export const validateRecurring = (
@@ -526,19 +634,27 @@ export const validateRecurring = (
       rule('RECURRING_NAME_REQUIRED', 'Dê um nome ao recorrente.', { field: 'name' }),
     );
   }
-  const category = findCategory(data, input.category_id);
-  if (category === undefined) {
-    errors.push(
-      rule('RECURRING_CATEGORY_NOT_FOUND', 'Escolha uma categoria.', {
-        field: 'category_id',
-      }),
-    );
-  } else if (category.kind !== input.kind) {
-    errors.push(
-      rule('RECURRING_CATEGORY_KIND_MISMATCH', 'A categoria precisa ser do mesmo tipo.', {
-        field: 'category_id',
-      }),
-    );
+  if (input.kind === 'transferencia') return [...errors, ...transferErrors(data, input)];
+  {
+    const category =
+      input.category_id == null ? undefined : findCategory(data, input.category_id);
+    if (category === undefined) {
+      errors.push(
+        rule('RECURRING_CATEGORY_NOT_FOUND', 'Escolha uma categoria.', {
+          field: 'category_id',
+        }),
+      );
+    } else if (category.kind !== input.kind) {
+      errors.push(
+        rule(
+          'RECURRING_CATEGORY_KIND_MISMATCH',
+          'A categoria precisa ser do mesmo tipo.',
+          {
+            field: 'category_id',
+          },
+        ),
+      );
+    }
   }
   if (!isActiveSource(data, input.source)) {
     errors.push(
@@ -564,67 +680,19 @@ export const validateRecurring = (
     );
   }
 
-  if (input.second_source != null) {
-    if (input.kind === 'receita') {
-      errors.push(
-        rule('ENTRY_SPLIT_RECEITA', 'Só despesa pode ter duas origens.', {
-          field: 'second_source',
-        }),
-      );
-    }
-    if (!isActiveSource(data, input.second_source)) {
-      errors.push(
-        rule('RECURRING_SOURCE_INVALID', 'Escolha a segunda origem.', {
-          field: 'second_source',
-        }),
-      );
-    } else if (
-      input.second_source.type === input.source.type &&
-      input.second_source.id === input.source.id
-    ) {
-      errors.push(
-        rule('ENTRY_SPLIT_SAME_SOURCE', 'As duas origens precisam ser diferentes.', {
-          field: 'second_source',
-        }),
-      );
-    }
-    if (input.covers_up_to == null || !positiveMoney(input.covers_up_to)) {
-      errors.push(
-        rule('RECURRING_COVERS_INVALID', 'Informe quanto a primeira origem cobre.', {
-          field: 'covers_up_to',
-        }),
-      );
-    } else if (positiveMoney(input.amount) && dec(input.covers_up_to).gte(input.amount)) {
-      errors.push(
-        rule(
-          'RECURRING_COVERS_INVALID',
-          'A primeira origem precisa cobrir menos que o valor.',
-          {
-            field: 'covers_up_to',
-          },
-        ),
-      );
-    }
-  } else if (input.covers_up_to != null) {
-    errors.push(
-      rule('RECURRING_COVERS_INVALID', 'O limite só vale com duas origens.', {
-        field: 'covers_up_to',
-      }),
-    );
-  }
   return errors;
 };
 
 const recurringFields = (input: RecurringInput) => ({
   name: input.name.trim(),
   kind: input.kind,
-  category_id: input.category_id,
+  category_id: input.kind === 'transferencia' ? null : (input.category_id as string),
   source: input.source,
-  second_source: input.second_source ?? null,
-  covers_up_to:
-    input.second_source == null ? null : money(dec(input.covers_up_to ?? '0')),
+  to_account_id: input.kind === 'transferencia' ? (input.to_account_id ?? null) : null,
+  note: input.note == null || input.note.trim() === '' ? null : input.note.trim(),
   day: input.day,
-  mode: input.mode,
+  // A transferência não tem "Lançar": conta no saldo no dia, sozinha.
+  mode: input.kind === 'transferencia' ? ('automatico' as const) : input.mode,
   amount: money(dec(input.amount)),
   active: input.active ?? true,
 });

@@ -94,7 +94,7 @@ export const previewValue = <T>(state: PreviewState<T>): T | null =>
  *
  * A chave de idempotência é da **tentativa**, não do render: ⌘↵ apertado duas
  * vezes, ou o clique duplo, chega à `api` como o mesmo pedido e vira um
- * lançamento só. A chave só é trocada depois de um sucesso — se a rede caiu no
+ * movimentação só. A chave só é trocada depois de um sucesso — se a rede caiu no
  * meio, repetir com a mesma chave é exatamente o que a protege de gravar duas
  * vezes o que a primeira tentativa já gravou.
  */
@@ -144,7 +144,7 @@ export const useSave = (): {
 /**
  * ⌘↵ salva, ⇧↵ salva e abre outro. Os botões do formulário são `type="button"`
  * de propósito: Enter solto num campo de texto não pode salvar — digitar o preço
- * e apertar Enter por hábito gravaria o lançamento com a taxa ainda em branco.
+ * e apertar Enter por hábito gravaria a movimentação com a taxa ainda em branco.
  */
 export const submitKeys =
   (onSave: () => void, onSaveAgain?: () => void) =>

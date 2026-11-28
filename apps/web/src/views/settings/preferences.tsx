@@ -5,20 +5,35 @@ import { DELETE_ALL_PHRASE } from '@patrimonio/contracts';
 
 import { deleteAllData, fetchExport } from '../../api/data.js';
 import { runBackup } from '../../api/settings.js';
+import { RestoreDialog } from './restore_dialog.js';
 import { usePreferences } from '../../components/preferences.js';
 import { Button, Segmented } from '../../components/primitives.js';
 import { csvFiles, exportName, saveFile, zipStore } from '../../lib/export_files.js';
 import type { Density, ThemePreference } from '../../lib/theme.js';
-import { backupSummary } from '../../lib/settings.js';
-import { Callout, Field, Input } from '../entry/fields.js';
+import { BACKUP_KIND_LABEL, backupSummary, formatBytes } from '../../lib/settings.js';
+import {
+  DATE_FORMATS,
+  DEFAULT_PERIODS,
+  HOME_SCREENS,
+  WEEK_STARTS,
+  readDisplay,
+  writeDisplay,
+} from '../../lib/display_preferences.js';
+import type { DisplayPreferences } from '../../lib/display_preferences.js';
+import { SHORTCUTS, describeShortcut } from '../../lib/shortcuts.js';
+import { Callout, Field, Input, Select } from '../entry/fields.js';
 import { DeleteDialog } from '../registers/delete_dialog.js';
 import { ImportDialog } from './import_dialog.js';
 import {
   ActionNote,
+  ROW,
   SettingsPanel,
   SettingsSection,
   StatusDot,
   Switch,
+  TD,
+  TH,
+  TH_RIGHT,
 } from './parts.js';
 
 /**
@@ -71,8 +86,47 @@ const DENSITY_OPTIONS = [
   { value: 'compact', label: 'Compacta' },
 ] as const satisfies readonly { value: Density; label: string }[];
 
+/** Os atalhos que a prancha lista, com o texto dela. */
+const SHORTCUT_ROWS = [
+  { id: 'new_transaction', label: 'Nova movimentação' },
+  { id: 'search', label: 'Buscar em tudo' },
+  { id: 'hide_values', label: 'Ocultar ou mostrar valores' },
+  { id: 'filter', label: 'Filtrar a lista' },
+  { id: 'form_submit_again', label: 'Salvar e abrir outra movimentação' },
+] as const;
+
+const Pick = ({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  readonly label: string;
+  readonly value: string;
+  readonly options: readonly { readonly value: string; readonly label: string }[];
+  readonly onChange: (value: string) => void;
+}): React.ReactElement => (
+  <div className="w-48">
+    <Select
+      aria-label={label}
+      invalid={false}
+      options={options.map((item) => ({ id: item.value, name: item.label }))}
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+    />
+  </div>
+);
+
 export const DisplaySection = (): React.ReactElement => {
   const { theme, setTheme, density, setDensity, hidden, setHidden } = usePreferences();
+  const [display, setDisplay] = useState<DisplayPreferences>(() => readDisplay());
+  const choose = <K extends keyof DisplayPreferences>(
+    name: K,
+    value: DisplayPreferences[K],
+  ): void => {
+    writeDisplay(name, value);
+    setDisplay((current) => ({ ...current, [name]: value }));
+  };
 
   return (
     <SettingsSection
@@ -80,7 +134,7 @@ export const DisplaySection = (): React.ReactElement => {
       title="Exibição"
       description="Preferências de leitura. Valem para este navegador."
     >
-      <SettingsPanel>
+      <SettingsPanel title="Aparência" hint="valem para este navegador">
         <Row title="Tema" hint="Sistema segue a configuração do computador.">
           <Segmented
             label="Tema"
@@ -111,7 +165,152 @@ export const DisplaySection = (): React.ReactElement => {
           />
         </Row>
       </SettingsPanel>
+
+      <SettingsPanel title="Ao abrir o app" hint="o ponto de partida de cada sessão">
+        <Row title="Tela inicial" hint="A tela em que o app abre, uma vez por sessão.">
+          <Pick
+            label="Tela inicial"
+            value={display.homeScreen}
+            options={HOME_SCREENS}
+            onChange={(value) =>
+              choose('homeScreen', value as DisplayPreferences['homeScreen'])
+            }
+          />
+        </Row>
+        <Row
+          title="Período padrão"
+          hint="Usado em Finanças: Visão geral, Movimentações e Contas."
+        >
+          <Pick
+            label="Período padrão"
+            value={display.defaultPeriod}
+            options={DEFAULT_PERIODS}
+            onChange={(value) =>
+              choose('defaultPeriod', value as DisplayPreferences['defaultPeriod'])
+            }
+          />
+        </Row>
+      </SettingsPanel>
+
+      <SettingsPanel title="Formato" hint="como datas e números aparecem">
+        <Row title="Data" hint="Dia/mês/ano, como nos extratos.">
+          <Pick
+            label="Data"
+            value={display.dateFormat}
+            options={DATE_FORMATS}
+            onChange={(value) =>
+              choose('dateFormat', value as DisplayPreferences['dateFormat'])
+            }
+          />
+        </Row>
+        <Row title="Primeiro dia da semana" hint="Usado no seletor de período.">
+          <Pick
+            label="Primeiro dia da semana"
+            value={display.weekStart}
+            options={WEEK_STARTS}
+            onChange={(value) =>
+              choose('weekStart', value as DisplayPreferences['weekStart'])
+            }
+          />
+        </Row>
+      </SettingsPanel>
+
+      <SettingsPanel title="Atalhos de teclado" hint="valem em qualquer tela">
+        <ul>
+          {SHORTCUT_ROWS.map((row) => {
+            const shortcut = SHORTCUTS.find((item) => item.id === row.id);
+            if (shortcut === undefined) return null;
+            return (
+              <li
+                key={row.id}
+                className="flex h-(--row-height) items-center justify-between gap-3 border-t border-line px-4 text-[0.8125rem] first:border-t-0"
+              >
+                <span>{row.label}</span>
+                <kbd className="rounded-control border border-line bg-panel-2 px-1.5 font-mono text-xs text-ink-2">
+                  {describeShortcut(shortcut)}
+                </kbd>
+              </li>
+            );
+          })}
+        </ul>
+      </SettingsPanel>
     </SettingsSection>
+  );
+};
+
+/**
+ * BKP-01 · Os backups que o bucket guarda, do mais novo ao mais antigo. A
+ * retenção é texto informativo. BKP-03: "Restaurar" abre o diálogo de
+ * restauração (conteúdo, aviso, chave e a palavra RESTAURAR).
+ */
+const BackupFiles = ({
+  backup,
+}: {
+  readonly backup: SettingsBackup;
+}): React.ReactElement | null => {
+  const [restoring, setRestoring] = useState<SettingsBackup['files'][number] | null>(
+    null,
+  );
+  if (!backup.enabled) return null;
+  if (backup.files.length === 0) {
+    return (
+      <p className="border-t border-line px-4 py-3 text-[0.8125rem] text-ink-3">
+        Nenhum backup feito. O primeiro sai hoje às 03:00, ou agora pelo botão acima.
+      </p>
+    );
+  }
+  return (
+    <div className="border-t border-line">
+      <table className="w-full text-[0.8125rem] whitespace-nowrap">
+        <caption className="sr-only">Backups guardados</caption>
+        <thead>
+          <tr>
+            <th scope="col" className={TH}>
+              Data
+            </th>
+            <th scope="col" className={TH}>
+              Tipo
+            </th>
+            <th scope="col" className={TH_RIGHT}>
+              Tamanho
+            </th>
+            <th scope="col" className={TH}>
+              Situação
+            </th>
+            <td className={TH} />
+          </tr>
+        </thead>
+        <tbody>
+          {backup.files.map((file) => (
+            <tr key={file.name} className={ROW}>
+              <th scope="row" className={`${TD} tabular text-left font-medium`}>
+                {file.taken_on.split('-').reverse().join('/')}
+              </th>
+              <td className={TD}>{BACKUP_KIND_LABEL[file.kind]}</td>
+              <td className={`${TD} tabular text-right`}>{formatBytes(file.bytes)}</td>
+              <td className={TD}>
+                <StatusDot tone="ok">verificado</StatusDot>
+              </td>
+              <td className={TD}>
+                <button
+                  type="button"
+                  className="cursor-pointer text-accent hover:underline"
+                  aria-label={`Restaurar o backup de ${file.taken_on}`}
+                  onClick={() => setRestoring(file)}
+                >
+                  Restaurar
+                </button>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <RestoreDialog
+        file={restoring}
+        onClose={() => setRestoring(null)}
+        onRestored={() => globalThis.location.reload()}
+      />
+    </div>
   );
 };
 
@@ -139,6 +338,7 @@ export const BackupSection = ({
   const [exporting, setExporting] = useState<'csv' | 'json' | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [choosing, setChoosing] = useState(false);
   const { backup } = settings;
 
   const download = (format: 'csv' | 'json'): void => {
@@ -189,14 +389,31 @@ export const BackupSection = ({
       .finally(() => setRunning(false));
   };
 
+  const last = backup.files[0];
+  const lastText =
+    backup.last_success_at === null
+      ? 'nenhum backup feito ainda'
+      : `${new Date(backup.last_success_at)
+          .toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
+          .replace(
+            ', ',
+            ' ',
+          )}${last === undefined ? '' : ` · ${formatBytes(last.bytes)}`}`;
+
   return (
     <SettingsSection
-      id="backup"
+      id="dados-e-backup"
       title="Dados e backup"
       description="Os dados são seus e ficam exportáveis a qualquer momento, em formatos abertos."
     >
-      <SettingsPanel>
-        <Row title="Exportar tudo" hint="Lançamentos, ativos, carteiras e configurações.">
+      <SettingsPanel
+        title="Exportar"
+        hint="os dados são seus e ficam exportáveis em formatos abertos"
+      >
+        <Row
+          title="Exportar tudo"
+          hint="Movimentações, ativos, carteiras e configurações."
+        >
           <Button disabled={exporting !== null} onClick={() => download('csv')}>
             {exporting === 'csv' ? 'Exportando…' : 'CSV por tabela'}
           </Button>
@@ -205,18 +422,53 @@ export const BackupSection = ({
           </Button>
         </Row>
         <Row
-          title="Backup automático"
-          hint="Todo dia às 03:00, cifrado; mantém 7 diários, 4 semanais e 6 mensais."
+          title="Importar planilha"
+          hint="Mapeia as colunas da sua planilha para movimentações e mostra uma prévia antes de gravar."
         >
-          {backup.enabled ? <BackupState backup={backup} /> : null}
-          <Button
-            disabled={running || !backup.enabled || backup.pending}
-            // Desligado, o motivo vai na dica do botão em vez de num texto ao lado
-            // dele, que empurraria o botão para outra linha.
-            {...(backup.enabled ? {} : { title: backupSummary(backup).text })}
-            onClick={run}
-          >
+          <Button onClick={() => setImporting(true)}>Importar arquivo</Button>
+        </Row>
+      </SettingsPanel>
+
+      <SettingsPanel title="Backup" hint="cifrado, guardado fora do aparelho">
+        <Row
+          title="Backup automático"
+          hint="Todo dia às 03:00; mantém 7 diários, 4 semanais e 6 mensais."
+        >
+          <Switch
+            checked={backup.enabled}
+            label="Backup automático"
+            title="O backup automático é ligado na instalação."
+          />
+        </Row>
+        <Row
+          title="Último backup"
+          hint={
+            backup.enabled ? (
+              <>
+                {lastText}
+                {backup.last_failure === null ? null : (
+                  <>
+                    {' · '}
+                    <BackupState backup={backup} />
+                  </>
+                )}
+              </>
+            ) : (
+              backupSummary(backup).text
+            )
+          }
+        >
+          <Button disabled={running || !backup.enabled || backup.pending} onClick={run}>
             {running ? 'Pedindo…' : 'Fazer backup agora'}
+          </Button>
+        </Row>
+        <Row title="Restaurar" hint="Escolha um backup; o estado atual é guardado antes.">
+          <Button
+            disabled={!backup.enabled}
+            aria-expanded={choosing}
+            onClick={() => setChoosing((open) => !open)}
+          >
+            Escolher backup
           </Button>
         </Row>
         {receipt === null ? null : (
@@ -224,24 +476,15 @@ export const BackupSection = ({
             <ActionNote tone={receipt.tone}>{receipt.text}</ActionNote>
           </div>
         )}
-        <Row
-          title="Importar planilha"
-          hint="Mapeia as colunas da sua planilha para lançamentos e mostra uma prévia antes de gravar."
-        >
-          <Button onClick={() => setImporting(true)}>Importar arquivo</Button>
-        </Row>
+        {choosing ? <BackupFiles backup={backup} /> : null}
       </SettingsPanel>
-      <SettingsPanel tone="danger">
+
+      <SettingsPanel title="Zona de perigo">
         <Row
           title="Apagar todos os dados"
-          hint="Remove lançamentos, ativos e carteiras. Pede para digitar a frase de confirmação."
-          tone="danger"
+          hint="Remove movimentações, ativos e carteiras. Pede para digitar a frase de confirmação."
         >
-          <Button
-            variant="destructive"
-            className="border-negative"
-            onClick={() => setDeleting(true)}
-          >
+          <Button variant="destructive" onClick={() => setDeleting(true)}>
             Apagar dados
           </Button>
         </Row>
@@ -299,9 +542,9 @@ const DeleteAllDialog = ({
     >
       <Callout tone="warning">
         <strong className="font-semibold">Atenção: nada fica.</strong> Serão excluídos
-        permanentemente os lançamentos, as carteiras e tudo que há nelas, as instituições,
-        os ativos cadastrados à mão, os preços manuais e os proventos anunciados. Preços
-        de mercado e backups já gravados no bucket não são apagados.
+        permanentemente as movimentações, as carteiras e tudo que há nelas, as
+        instituições, os ativos cadastrados à mão, os preços manuais e os proventos
+        anunciados. Preços de mercado e backups já gravados no bucket não são apagados.
       </Callout>
 
       <div>

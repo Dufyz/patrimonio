@@ -102,11 +102,11 @@ export type Account = {
   readonly openedOn?: IsoDate;
 };
 
-/** O que move uma conta além dos lançamentos (RN-32 a RN-34). */
-export type MovementKind = 'transferencia' | 'ajuste';
+/** O que move uma conta além das movimentações (RN-32 a RN-34). */
+export type MovementKind = 'transferencia' | 'ajuste' | 'aporte';
 
 /**
- * Movimentação fora de Lançamentos: nunca é receita nem despesa (RN-33).
+ * Movimentação fora de Movimentações: nunca é receita nem despesa (RN-33).
  * `cents` leva o sinal: positivo entra na conta, negativo sai. A transferência
  * são duas pernas com o mesmo `transferId` (RN-34).
  */
@@ -140,9 +140,9 @@ export type CreditType = 'devolucao' | 'estorno' | 'desconto' | 'cashback';
 export type ChargeType = 'juros' | 'multa' | 'iof';
 
 /**
- * Um item de fatura que não é lançamento (RN-46): compra que o Gasto livre
+ * Um item de fatura que não é movimentação (RN-46): compra que o Gasto livre
  * resume, parcela de compra antiga, crédito ou encargo. Fica só na fatura e não
- * entra em Lançamentos nem nos totais de despesa. O valor é sempre positivo; o
+ * entra em Movimentações nem nos totais de despesa. O valor é sempre positivo; o
  * tipo diz se soma ou abate. Compra e parcela caem na fatura pela data (RN-42);
  * crédito e encargo são lançados direto numa fatura (`invoice`).
  */
@@ -193,7 +193,7 @@ export type FinanceData = {
   readonly recurrings: readonly Recurring[];
   readonly entries: readonly Entry[];
   /**
-   * Meses de um recorrente em que o lançamento foi excluído (`r-netflix:2026-10`):
+   * Meses de um recorrente em que a movimentação foi excluído (`r-netflix:2026-10`):
    * o previsto não é regenerado (RN-06).
    */
   readonly skips?: readonly string[];

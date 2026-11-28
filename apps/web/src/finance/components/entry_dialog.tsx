@@ -2,8 +2,7 @@ import { useState } from 'react';
 
 import { Modal } from '../../components/overlay.js';
 import { FormShell } from '../../views/entry/form_shell.js';
-import { Checkbox } from '../../components/ui/checkbox.js';
-import { EffectTable } from './effect_table.js';
+import { EffectTable } from '../../components/effect_table.js';
 import { entryEffect, launchEffect } from '../domain/effects.js';
 import { Segmented } from '../../components/primitives.js';
 import { Callout, Field, Input, MoneyInput, Select } from '../../views/entry/fields.js';
@@ -23,7 +22,7 @@ import { formatBRL } from '../lib/format.js';
 import { parseMoneyInput } from '../lib/format.js';
 
 /**
- * FIN-306 e FIN-307 · O modal de lançamento.
+ * FIN-306 e FIN-307 · O modal de movimentação.
  *
  * `launch` confirma um previsto com o valor real: descrição, categoria e origem
  * vêm do previsto e só data e valores se editam. `new` e `edit` pedem tipo,
@@ -34,8 +33,8 @@ import { parseMoneyInput } from '../lib/format.js';
 export type EntryDialogMode = 'new' | 'edit' | 'launch';
 
 const TITLES: Readonly<Record<EntryDialogMode, string>> = {
-  new: 'Novo lançamento',
-  edit: 'Editar lançamento',
+  new: 'Nova movimentação',
+  edit: 'Editar movimentação',
   launch: 'Lançar previsto',
 };
 
@@ -289,60 +288,6 @@ export const EntryDialog = ({
               />
             )}
           </Field>
-        ) : null}
-
-        {draft.kind === 'despesa' && !locked ? (
-          <label className="flex items-center gap-2 text-[0.8125rem]">
-            <Checkbox
-              checked={draft.split}
-              onCheckedChange={(checked) => set({ split: checked === true })}
-            />
-            Dividir em duas origens
-          </label>
-        ) : null}
-
-        {draft.split ? (
-          <div className="grid grid-cols-2 gap-4">
-            <Field label="Segunda origem" error={shown('secondSourceId')}>
-              {(props) => (
-                <Select
-                  {...props}
-                  disabled={locked}
-                  invalid={shown('secondSourceId') !== undefined}
-                  placeholder="Escolha"
-                  options={sources}
-                  value={draft.secondSourceId}
-                  onChange={(event) => set({ secondSourceId: event.target.value })}
-                />
-              )}
-            </Field>
-            <Field label="Parte desta origem" error={shown('secondValue')}>
-              {(props) => (
-                <MoneyInput
-                  {...props}
-                  invalid={shown('secondValue') !== undefined}
-                  value={draft.secondValue}
-                  onChange={(event) => set({ secondValue: event.target.value })}
-                />
-              )}
-            </Field>
-          </div>
-        ) : null}
-
-        {draft.split ? (
-          <div className="flex items-baseline justify-between gap-4 border-t border-line pt-3 text-[0.8125rem]">
-            <span className="text-ink-2">Soma das origens</span>
-            <strong className="tabular text-[1.125rem] font-semibold">
-              {formatBRL(paymentsOf(draft).reduce((sum, part) => sum + part.cents, 0))}
-            </strong>
-          </div>
-        ) : null}
-
-        {draft.split ? (
-          <Callout tone="info">
-            A soma das origens tem que fechar com o valor. Ao preencher a primeira origem,
-            a segunda recebe o que falta.
-          </Callout>
         ) : null}
 
         {diff === null ? null : (

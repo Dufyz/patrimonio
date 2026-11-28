@@ -1,3 +1,4 @@
+import axe from 'axe-core';
 import type {
   PositionGroup,
   PositionResource,
@@ -9,8 +10,19 @@ import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { PreferencesProvider } from '../components/preferences.js';
+import { HIDDEN_VALUES_KEY } from '../lib/hidden_values.js';
+import type { Storageish } from '../lib/preferences.js';
 import { ShortcutProvider } from '../components/shortcuts.js';
 import { PositionsScreen } from './positions.js';
+
+const entry = vi.hoisted(() => ({
+  openEntry: vi.fn(),
+  openEdit: vi.fn(),
+  openConfirmPayout: vi.fn(),
+  version: 0,
+}));
+
+vi.mock('../components/entry_provider.js', () => ({ useEntry: () => entry }));
 
 /**
  * T-02 · A tela contra a prancha 05.
@@ -146,6 +158,7 @@ const cdb: PositionGroup = {
 };
 
 const resource = (overrides: Partial<PositionsResource> = {}): PositionsResource => ({
+  status: 'consolidada',
   as_of: '2026-10-06',
   computed_at: '2026-10-06T18:02:00.000Z',
   group_by: 'category',
@@ -234,13 +247,17 @@ const answerWith = (body: PositionsResource): void => {
 /** Para onde a tela mandou abrir o ativo, que é o que T-03 recebe. */
 const opened: string[] = [];
 
-const show = (initial = '/longo-prazo/posicoes', width = 1440) => {
+const show = (
+  initial = '/longo-prazo/posicoes',
+  width = 1440,
+  storage: Storageish | null = null,
+) => {
   // O jsdom mede tudo como zero; a largura é informada, como na galeria.
   Object.defineProperty(globalThis, 'innerWidth', { value: width, writable: true });
 
   return render(
     <MemoryRouter initialEntries={[initial]}>
-      <PreferencesProvider storage={null}>
+      <PreferencesProvider storage={storage}>
         <ShortcutProvider>
           <PositionsScreen
             portfolioId="p1"
@@ -260,7 +277,48 @@ beforeEach(() => {
   answerWith(resource());
 });
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  entry.openEntry.mockClear();
+});
+
+const MONEY = /R\$\s?\d[\d.]*,\d{2}/gu;
+/** O texto da tela com um espaço entre os nós, para que células vizinhas não se colem. */
+const spacedText = (root: HTMLElement): string => {
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const parts: string[] = [];
+  while (walker.nextNode()) parts.push(walker.currentNode.textContent ?? '');
+  return parts.join(' ');
+};
+const PERCENT = /-?\d[\d.]*,\d+\s?%/gu;
+
+describe('QC-20 / CU-20 · mascarar e trocar o tema não alteram número nenhum', () => {
+  it('CU-20 · com os valores ocultos some todo valor em reais e ficam percentuais e quantidades; o tema não muda o texto', async () => {
+    const shown = show();
+    await screen.findByText('28 posições');
+    const visibleText = spacedText(shown.container);
+    expect((visibleText.match(MONEY) ?? []).length).toBeGreaterThan(5);
+    const percents = visibleText.match(PERCENT) ?? [];
+    expect(percents.length).toBeGreaterThan(0);
+
+    document.documentElement.dataset['theme'] = 'dark';
+    expect(spacedText(shown.container)).toBe(visibleText);
+    delete document.documentElement.dataset['theme'];
+    shown.unmount();
+
+    const store = new Map<string, string>([[HIDDEN_VALUES_KEY, 'true']]);
+    const masked = show('/longo-prazo/posicoes', 1440, {
+      getItem: (key) => store.get(key) ?? null,
+      setItem: (key, value) => void store.set(key, value),
+      removeItem: (key) => void store.delete(key),
+    });
+    await screen.findByText('28 posições');
+    const hiddenText = spacedText(masked.container);
+    expect(hiddenText.match(MONEY) ?? []).toEqual([]);
+    expect(hiddenText.match(PERCENT) ?? []).toEqual(percents);
+    expect(hiddenText).toContain('28 posições');
+  });
+});
 
 describe('tela de Posições', () => {
   it('o cabeçalho responde à pergunta da tela antes de qualquer tabela', async () => {
@@ -291,7 +349,7 @@ describe('tela de Posições', () => {
     show();
     await screen.findByText('28 posições');
 
-    const total = screen.getByText('Total').closest('tr');
+    const total = screen.getByText(/^Total/).closest('tr');
     expect(within(total as HTMLElement).getByText('R$ 318.904,12')).toBeInTheDocument();
   });
 
@@ -322,12 +380,11 @@ describe('tela de Posições', () => {
 
     await user.click(await screen.findByRole('button', { name: 'Ações de ITUB4' }));
 
-    expect(
-      screen.getByRole('menuitem', { name: /Lançar compra ou venda/ }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole('menuitem', { name: /Definir preço manual/ }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: /Lançar aporte/ })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: /Definir preço/ })).toBeInTheDocument();
+    for (const name of [/Lançar resgate/, /Lançar provento/, /Lançar evento/]) {
+      expect(screen.getByRole('menuitem', { name })).toBeInTheDocument();
+    }
   });
 
   it('o menu da linha abre a página do ativo, pelo apelido dele', async () => {
@@ -367,7 +424,7 @@ describe('tela de Posições', () => {
     show();
 
     await user.click(await screen.findByRole('button', { name: 'Ações de ITUB4' }));
-    await user.click(screen.getByRole('menuitem', { name: /Definir preço manual/ }));
+    await user.click(screen.getByRole('menuitem', { name: /Definir preço/ }));
 
     const campo = screen.getByRole('textbox', { name: 'Preço' });
     // O campo abre com o preço de hoje já em vírgula, e não em ponto.
@@ -389,7 +446,7 @@ describe('tela de Posições', () => {
     show();
 
     await user.click(await screen.findByRole('button', { name: 'Ações de ITUB4' }));
-    await user.click(screen.getByRole('menuitem', { name: /Definir preço manual/ }));
+    await user.click(screen.getByRole('menuitem', { name: /Definir preço/ }));
 
     const campo = screen.getByRole('textbox', { name: 'Preço' });
     await user.clear(campo);
@@ -465,6 +522,50 @@ describe('tela de Posições', () => {
     await waitFor(() => expect(tableCalls().at(-1)).toContain('institution_id='));
   });
 
+  it('Situação = sem cotação do dia vai para a api, e o padrão não pede encerradas', async () => {
+    const user = userEvent.setup();
+    show();
+
+    await screen.findByText('ITUB4');
+    expect(tableCalls()[0]).not.toContain('price_status=');
+    await user.click(screen.getByRole('button', { name: 'Filtrar' }));
+    await user.click(screen.getByRole('menuitem', { name: /Situação/ }));
+    const list = screen.getByRole('group', { name: 'Situação' });
+    await user.click(within(list).getByRole('checkbox', { name: /Sem cotação do dia/ }));
+
+    await waitFor(() =>
+      expect(tableCalls().at(-1)).toContain('price_status=sem_cotacao'),
+    );
+  });
+
+  it('ativo sem cotação do dia ganha ponto ao lado do nome, dizendo qual preço usa', async () => {
+    const base = resource();
+    const [first, ...others] = base.groups;
+    if (first === undefined) throw new Error('fixture sem grupo');
+    const [row, ...rest] = first.positions;
+    if (row === undefined) throw new Error('fixture sem linha');
+    answerWith({
+      ...base,
+      groups: [
+        {
+          ...first,
+          positions: [
+            { ...row, price_health: 'stale', price_date: '2026-10-02' },
+            ...rest,
+          ],
+        },
+        ...others,
+      ],
+    });
+    show();
+
+    await screen.findByText('ITUB4');
+    expect(
+      screen.getAllByRole('img', { name: 'sem cotação do dia; usando preço de 02/10' })
+        .length,
+    ).toBeGreaterThan(0);
+  });
+
   it('a busca espera a digitação parar antes de virar pedido', async () => {
     const user = userEvent.setup();
     show();
@@ -524,7 +625,10 @@ describe('tela de Posições', () => {
     );
     show();
 
-    expect(await screen.findByText(/Carteira ainda não consolidada/)).toBeInTheDocument();
+    expect(
+      (await screen.findAllByText(/Carteira ainda não consolidada/)).length,
+    ).toBeGreaterThan(0);
+    expect(screen.getByRole('button', { name: 'Lançar aporte' })).toBeInTheDocument();
   });
 
   it('a api fora do ar aparece como mensagem, não como tabela vazia', async () => {
@@ -554,5 +658,54 @@ describe('tela de Posições', () => {
     expect(screen.queryByText('R$ 318.904,12')).toBeNull();
     // O peso continua: é o que sobra para ler em lugar público.
     expect(screen.getAllByText('5,8%').length).toBeGreaterThan(0);
+  });
+
+  it('POS-07 · N e o botão Movimentação abrem o modal já na carteira do escopo', async () => {
+    show();
+    await screen.findByText('28 posições');
+
+    await userEvent.keyboard('n');
+    expect(entry.openEntry).toHaveBeenLastCalledWith({ tab: 'buy', portfolioId: 'p1' });
+
+    await userEvent.click(screen.getByRole('button', { name: /^Movimentação/ }));
+    expect(entry.openEntry).toHaveBeenLastCalledWith({ tab: 'buy', portfolioId: 'p1' });
+    expect(entry.openEntry).toHaveBeenCalledTimes(2);
+  });
+
+  it('POS-08 · sem consolidação diz isso e mostra traço, não zero', async () => {
+    const base = resource();
+    answerWith({
+      ...base,
+      status: 'sem_consolidacao',
+      total: {
+        ...base.total,
+        value: null,
+        cost_basis: null,
+        open_result: null,
+        weight: null,
+      },
+    });
+    show();
+
+    expect(await screen.findByText(/Sem consolidação: nenhuma carteira/)).toBeTruthy();
+  });
+});
+
+const aaViolations = async (container: HTMLElement): Promise<readonly string[]> => {
+  const result = await axe.run(container, {
+    runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa'] },
+    rules: { 'color-contrast': { enabled: false }, region: { enabled: false } },
+  });
+  return result.violations.map(
+    (v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(' | ')}`,
+  );
+};
+
+describe('QUA-03 · acessibilidade de Posições nos dois temas', () => {
+  it.each(['light', 'dark'])('sem violação AA (tema %s)', async (theme) => {
+    document.documentElement.dataset['theme'] = theme;
+    show();
+    await screen.findByText('28 posições');
+    expect(await aaViolations(document.body)).toEqual([]);
   });
 });

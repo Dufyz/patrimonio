@@ -85,8 +85,8 @@ export const assetSlug = (asset: AssetNaming): string =>
 /* -------------------------------------------------------------------------- */
 
 export const TRANSACTION_KIND_LABELS: Readonly<Record<TransactionKind, string>> = {
-  buy: 'Compra',
-  sell: 'Venda',
+  buy: 'Aporte',
+  sell: 'Resgate',
   payout: 'Provento',
   corporate_event: 'Evento',
 };
@@ -97,21 +97,6 @@ export const PAYOUT_KIND_LABELS: Readonly<Record<string, string>> = {
   income: 'Rendimento',
   interest: 'Juros',
   amortization: 'Amortização',
-};
-
-/**
- * O tom da pastilha de tipo. Dinheiro entrando é positivo, saindo é neutro e
- * venda é a única que se distingue por si — ela é a que realiza resultado.
- */
-export const transactionTone = (
-  kind: TransactionKind,
-): 'positive' | 'accent' | 'muted' =>
-  kind === 'payout' ? 'positive' : kind === 'sell' ? 'accent' : 'muted';
-
-export const CORPORATE_EVENT_LABELS: Readonly<Record<string, string>> = {
-  split: 'Desdobramento',
-  reverse_split: 'Grupamento',
-  bonus: 'Bonificação',
 };
 
 /** `1` para `2` → `1:2`, que é como o fator é lido e anunciado. */
@@ -178,6 +163,12 @@ export const fixedIncomeFacts = (asset: AssetPageResource['asset']): readonly Fa
 
   return facts;
 };
+
+/** Dias corridos de hoje até o vencimento (negativo se já venceu). */
+export const daysToMaturity = (maturity: string, today: string): number =>
+  Math.round(
+    (Date.parse(`${maturity}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000,
+  );
 
 /** `2035-05-15` → `15/05/2035`. Vencimento mostra o ano inteiro, sempre. */
 export const formatFullDate = (date: string): string => {
@@ -250,7 +241,7 @@ export const priceStamp = (resource: AssetPageResource): string | null => {
         ? 'sem preço · usa o custo'
         : resource.asset.b3_type === null
           ? 'na curva'
-          : 'B3';
+          : 'preço D-1 de';
 
   return `${source} ${formatShortDate(resource.price.price_date)}`;
 };
@@ -268,12 +259,12 @@ export const assetState = (resource: AssetPageResource): AssetState => {
 };
 
 /**
- * Quantos lançamentos o rodapé da lista promete mostrar. O número é da `api`
+ * Quantos movimentações o rodapé da lista promete mostrar. O número é da `api`
  * com o filtro aplicado, e o link leva a Movimentações já filtrado por este
  * ativo — a lista daqui é curta de propósito.
  */
 export const transactionsCountLabel = (total: number): string =>
-  total === 1 ? '1 lançamento' : `${total} lançamentos`;
+  total === 1 ? '1 movimentação' : `${total} movimentações`;
 
 /** As opções do filtro de tipo, com a contagem de cada uma. */
 export type KindOption = {

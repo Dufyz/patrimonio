@@ -21,7 +21,9 @@ export const Panel = ({
   action,
   children,
   className,
+  id,
 }: {
+  readonly id?: string | undefined;
   readonly title?: string | undefined;
   readonly hint?: React.ReactNode;
   readonly action?: React.ReactNode;
@@ -31,6 +33,7 @@ export const Panel = ({
   const titleId = useId();
   return (
     <section
+      id={id}
       {...(title === undefined ? {} : { 'aria-labelledby': titleId })}
       className={cn(
         'flex min-w-0 flex-col overflow-hidden rounded-panel border border-line bg-panel shadow-panel',
@@ -78,7 +81,7 @@ export const Label = ({
 /**
  * A etiqueta de atalho da prancha 03: mono 10,5 em peso 500, só contorno — sem
  * preenchimento — e raio 4. Dentro de botão cheio ela herda a cor do texto, com
- * 70% de opacidade, que é como a prancha desenha o `N` do botão Lançamento.
+ * 70% de opacidade, que é como a prancha desenha o `N` do botão Movimentação.
  */
 export const Kbd = ({
   children,
@@ -242,12 +245,30 @@ export const Segmented = <T extends string>({
     role="radiogroup"
     aria-label={label}
     className="inline-flex h-control items-stretch self-start overflow-hidden rounded-control border border-line-2 bg-panel"
+    onKeyDown={(event) => {
+      // Setas alternam a opção (radiogroup): VGR-17.
+      const step =
+        event.key === 'ArrowRight' || event.key === 'ArrowDown'
+          ? 1
+          : event.key === 'ArrowLeft' || event.key === 'ArrowUp'
+            ? -1
+            : 0;
+      if (step === 0 || options.length === 0) return;
+      event.preventDefault();
+      const at = options.findIndex((option) => option.value === value);
+      const next = options[(at + step + options.length) % options.length];
+      if (next === undefined) return;
+      onChange(next.value);
+      const radios = event.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]');
+      radios[options.indexOf(next)]?.focus();
+    }}
   >
-    {options.map((option) => (
+    {options.map((option, index) => (
       <button
         key={option.value}
         type="button"
         role="radio"
+        tabIndex={option.value === value || (value === null && index === 0) ? 0 : -1}
         aria-checked={option.value === value}
         {...(option.title === undefined ? {} : { title: option.title })}
         className={`tabular cursor-pointer border-r border-line-2 px-[11px] text-xs font-medium whitespace-nowrap last:border-r-0 ${
@@ -337,9 +358,18 @@ export const Chip = ({
  * Ponto de saúde do preço, na frente do número. A cor sozinha não basta — a
  * dica diz o mesmo em palavras, e é ela que aparece para quem usa teclado.
  */
+/** POS-03: o texto do ponto laranja, igual no `title` e no leitor de tela. */
+export const staleDescription = (priceDate: string | null): string => {
+  const [, month = '', day = ''] = (priceDate ?? '').split('-');
+  return priceDate === null || month === ''
+    ? 'sem cotação do dia; usando o último preço'
+    : `sem cotação do dia; usando preço de ${day}/${month}`;
+};
+
 export const PriceHealthDot = ({
   kind,
   showFresh = false,
+  priceDate = null,
 }: {
   readonly kind: 'fresh' | 'stale' | 'manual' | 'missing';
   /**
@@ -348,6 +378,8 @@ export const PriceHealthDot = ({
    * legenda, ganha — senão a legenda não explica o estado normal.
    */
   readonly showFresh?: boolean;
+  /** `AAAA-MM-DD` do último preço conhecido; entra no texto do ponto atrasado. */
+  readonly priceDate?: string | null;
 }): React.ReactElement | null => {
   if (kind === 'fresh' && !showFresh) return null;
 
@@ -367,7 +399,7 @@ export const PriceHealthDot = ({
       ? 'sem preço · usa o custo'
       : kind === 'manual'
         ? 'preço definido à mão'
-        : 'preço atrasado ou de fonte alternativa';
+        : staleDescription(priceDate);
 
   return (
     <span

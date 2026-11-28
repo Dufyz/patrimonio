@@ -35,28 +35,116 @@ const Shell = ({
   </SkeletonRegion>
 );
 
-export const OverviewSkeleton = (): React.ReactElement => (
-  <Shell label="Carregando Visão geral">
+/** O cabeçalho da Visão geral: título à esquerda, escopo, período e ação à direita. */
+const HomeHeader = (): React.ReactElement => (
+  <div aria-hidden="true" className="flex flex-wrap items-start justify-between gap-3">
+    <SkeletonHeader />
+    <div className="flex items-center gap-2">
+      <SkeletonBar className="h-8 w-56" />
+      <SkeletonBar className="h-8 w-48" />
+      <SkeletonBar className="h-8 w-8" />
+      <SkeletonBar className="h-8 w-32" />
+    </div>
+  </div>
+);
+
+const ChartBlock = (): React.ReactElement => (
+  <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-2">
+      <SkeletonBar className="h-2.5 w-44" />
+      <SkeletonBar className="h-8 w-60" />
+    </div>
+    <SkeletonChart className="[&>span:first-child]:h-64" />
+  </div>
+);
+
+/** Visão geral (prancha 1.1): os mesmos painéis, na mesma grade. */
+const TudoSkeleton = (): React.ReactElement => (
+  <SkeletonRegion label="Carregando Visão geral" className="flex flex-col gap-4">
+    <HomeHeader />
+    <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
+      <SkeletonPanel title="Patrimônio">
+        <SkeletonTable rows={6} columns={3} />
+      </SkeletonPanel>
+      <SkeletonPanel title="Fluxo do mês">
+        <SkeletonTable rows={5} columns={4} />
+      </SkeletonPanel>
+    </div>
+    <SkeletonPanel title="Evolução do patrimônio">
+      <ChartBlock />
+    </SkeletonPanel>
+    <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+      <SkeletonPanel title="Alocação por classe">
+        <SkeletonTable rows={4} columns={5} />
+      </SkeletonPanel>
+      <SkeletonPanel title="Objetivos">
+        <SkeletonTable rows={2} columns={4} />
+      </SkeletonPanel>
+    </div>
+    <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+      <SkeletonPanel title="Próximas movimentações">
+        <SkeletonTable rows={6} columns={4} />
+      </SkeletonPanel>
+      <div className="flex flex-col gap-4">
+        <SkeletonPanel title="Faturas abertas">
+          <SkeletonTable rows={3} columns={3} />
+        </SkeletonPanel>
+        <SkeletonPanel title="Contas">
+          <SkeletonTable rows={3} columns={3} />
+        </SkeletonPanel>
+      </div>
+    </div>
+  </SkeletonRegion>
+);
+
+/** Visão geral, variação com fluxo (prancha 1.2). */
+const FluxoSkeleton = (): React.ReactElement => (
+  <SkeletonRegion label="Carregando Visão geral" className="flex flex-col gap-4">
+    <HomeHeader />
     <Panel>
       <div className="p-4">
         <SkeletonStats count={5} />
       </div>
     </Panel>
+    <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+      <SkeletonPanel title="Saldo previsto em contas">
+        <SkeletonChart className="[&>span:first-child]:h-64" />
+      </SkeletonPanel>
+      <SkeletonPanel title="Despesas por categoria">
+        <SkeletonTable rows={7} columns={4} />
+      </SkeletonPanel>
+    </div>
+    <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+      <SkeletonPanel title="Próximas movimentações">
+        <SkeletonTable rows={6} columns={4} />
+      </SkeletonPanel>
+      <div className="flex flex-col gap-4">
+        <SkeletonPanel title="Faturas abertas">
+          <SkeletonTable rows={3} columns={3} />
+        </SkeletonPanel>
+      </div>
+    </div>
     <SkeletonPanel title="Receitas × despesas">
       <SkeletonChart />
     </SkeletonPanel>
-    <div className="grid gap-4 lg:grid-cols-2">
-      <Panel>
-        <SkeletonTable rows={6} columns={4} />
-      </Panel>
-      <Panel>
-        <SkeletonTable rows={6} columns={3} />
-      </Panel>
-    </div>
-  </Shell>
+  </SkeletonRegion>
 );
 
-/** Telas "barra de ferramentas + tabela": Lançamentos, Recorrentes, Categorias, Contas, Cartões. */
+/**
+ * O esqueleto da Visão geral aparece só na
+ * raiz; nas outras telas de Finanças o esqueleto é "barra + tabela".
+ */
+export const OverviewSkeleton = (): React.ReactElement => {
+  const location = globalThis.location as Location | undefined;
+  if (location !== undefined && location.pathname !== '/') {
+    return <TableScreenSkeleton label="Carregando" columns={6} />;
+  }
+  const scope =
+    location === undefined ? null : new URLSearchParams(location.search).get('escopo');
+  return scope === 'fluxo' ? <FluxoSkeleton /> : <TudoSkeleton />;
+};
+
+/** Telas "barra de ferramentas + tabela": Movimentações, Recorrentes, Categorias, Contas, Cartões. */
 export const TableScreenSkeleton = ({
   label,
   stats = 0,
@@ -74,30 +162,5 @@ export const TableScreenSkeleton = ({
     <Panel>
       <SkeletonTable rows={rows} columns={columns} />
     </Panel>
-  </Shell>
-);
-
-/** Extrato da conta e Fatura do cartão: totais, gráfico e tabela. */
-export const DetailSkeleton = ({
-  label,
-}: {
-  readonly label: string;
-}): React.ReactElement => (
-  <Shell label={label}>
-    <SkeletonStats count={4} />
-    <SkeletonPanel>
-      <SkeletonChart />
-    </SkeletonPanel>
-    <Toolbar />
-    <Panel>
-      <SkeletonTable rows={8} columns={6} />
-    </Panel>
-  </Shell>
-);
-
-export const SettingsSkeleton = (): React.ReactElement => (
-  <Shell label="Carregando Configurações">
-    <SkeletonPanel title="Preferências" />
-    <SkeletonPanel title="Dados" />
   </Shell>
 );

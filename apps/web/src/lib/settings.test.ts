@@ -8,6 +8,8 @@ import {
   missingPricesText,
   portfolioHold,
   sectionFromParam,
+  SECTIONS,
+  settingsPath,
 } from './settings.js';
 
 const backup = (overrides: Partial<SettingsBackup>): SettingsBackup => ({
@@ -15,12 +17,14 @@ const backup = (overrides: Partial<SettingsBackup>): SettingsBackup => ({
   last_success_at: null,
   last_failure: null,
   pending: false,
+  files: [],
   ...overrides,
 });
 
 describe('a seção pedida pela URL', () => {
   it('uma seção conhecida abre ela; qualquer outra abre a primeira', () => {
-    expect(sectionFromParam('backup')).toBe('backup');
+    expect(sectionFromParam('dados-e-backup')).toBe('dados-e-backup');
+    expect(sectionFromParam('contas-e-cartoes')).toBe('contas-e-cartoes');
     expect(sectionFromParam('inexistente')).toBe('exibicao');
     expect(sectionFromParam(null)).toBe('exibicao');
   });
@@ -29,9 +33,11 @@ describe('a seção pedida pela URL', () => {
 describe('o que prende a exclusão', () => {
   it('escreve a contagem, e nada quando nada prende', () => {
     expect(portfolioHold({ transactions: 41, assets: 9 })).toBe(
-      '41 lançamentos · 9 ativos',
+      '41 movimentações · 9 ativos',
     );
-    expect(portfolioHold({ transactions: 1, assets: 1 })).toBe('1 lançamento · 1 ativo');
+    expect(portfolioHold({ transactions: 1, assets: 1 })).toBe(
+      '1 movimentação · 1 ativo',
+    );
     expect(portfolioHold({ transactions: 0, assets: 0 })).toBeNull();
   });
 });
@@ -51,6 +57,7 @@ describe('os dados de mercado', () => {
         asset_id: ticker,
         ticker,
         last_price_date: null,
+        last_price: null,
       }));
 
     expect(missingPricesText(missing())).toBe('');
@@ -104,5 +111,19 @@ describe('a instalação vazia', () => {
     expect(
       isEmptyInstallation({ portfolios: [{ id: 'p' }] } as unknown as Settings),
     ).toBe(false);
+  });
+});
+
+describe('rotas das subtelas (CFG-01)', () => {
+  it('o menu segue a ordem pedida e cada subtela tem a sua rota', () => {
+    expect(SECTIONS.map((s) => s.label)).toEqual([
+      'Exibição',
+      'Contas e cartões',
+      'Carteiras',
+      'Dados de mercado',
+      'Dados e backup',
+    ]);
+    expect(settingsPath('exibicao')).toBe('/configuracoes');
+    expect(settingsPath('dados-de-mercado')).toBe('/configuracoes/dados-de-mercado');
   });
 });

@@ -1,4 +1,5 @@
 import type { AssetResource, CategoryResource } from '@patrimonio/contracts';
+import type { EtfExposure } from '@patrimonio/domain';
 
 import { request } from './client.js';
 import type { Parser } from './client.js';
@@ -17,14 +18,18 @@ const send = async (
   method: 'POST' | 'PATCH' | 'DELETE' | 'PUT',
   path: string,
   body?: unknown,
+  headers?: Readonly<Record<string, string>>,
 ): Promise<unknown> =>
   request(path, accept, {
     method,
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    ...(headers === undefined ? {} : { headers }),
   });
 
 export type PortfolioBody = {
   readonly name: string;
+  /** EST-03: `CDI`, `IPCA+6`, `110%CDI`; nulo remove. */
+  readonly benchmark?: string | null;
 };
 
 export const createPortfolio = (body: PortfolioBody): Promise<unknown> =>
@@ -41,10 +46,29 @@ export type DeletePortfolioBody = {
   readonly destination_portfolio_id?: string;
 };
 
+/**
+ * `ifMatch` é o `updated_at` que a tela viu: o servidor o exige quando a carteira
+ * tem aportes com origem em conta, porque excluir devolve esse dinheiro às contas.
+ */
 export const deletePortfolio = (
   id: string,
   body: DeletePortfolioBody,
-): Promise<unknown> => send('DELETE', `/api/portfolios/${id}`, body);
+  ifMatch?: string,
+): Promise<unknown> =>
+  send(
+    'DELETE',
+    `/api/portfolios/${id}`,
+    body,
+    ifMatch === undefined ? undefined : { 'If-Match': ifMatch },
+  );
+
+/** CFG-04 · A ordem da tabela é a da barra lateral e a dos atalhos ⌘1..3. */
+export const reorderPortfolios = (ids: readonly string[]): Promise<unknown> =>
+  send('PUT', '/api/portfolios/order', { ids });
+
+/** CFG-04 · Arquivar tira do seletor e do panorama; reativar devolve. */
+export const archivePortfolio = (id: string, archived: boolean): Promise<unknown> =>
+  send('POST', `/api/portfolios/${id}/archive`, { archived });
 
 const categoriesParser: Parser<readonly CategoryResource[]> = {
   parse: (value) => {
@@ -97,6 +121,7 @@ export type AssetPatch = {
   readonly tax_regime?: FixedIncomeBody['tax_regime'] | null;
   readonly redemption_rule?: FixedIncomeBody['redemption_rule'] | null;
   readonly lot_term_months?: number | null;
+  readonly etf_exposure?: EtfExposure | null;
 };
 
 export const updateAsset = (id: string, body: AssetPatch): Promise<unknown> =>
@@ -120,7 +145,7 @@ export type FixedIncomeBody = {
   readonly liquidity: 'daily' | 'at_maturity' | 'd_plus_n';
   readonly liquidity_days?: number;
   /** Presente só na caixinha: cada aporte é um lote e a regra diz qual sai primeiro. */
-  readonly redemption_rule?: 'oldest_first' | 'newest_first';
+  readonly redemption_rule?: 'oldest_first' | 'newest_first' | 'newest_without_iof';
   /** Caixinha cujos lotes vencem: meses entre o aporte e o vencimento do lote. */
   readonly lot_term_months?: number;
   readonly tax_regime: 'regressive' | 'exempt';

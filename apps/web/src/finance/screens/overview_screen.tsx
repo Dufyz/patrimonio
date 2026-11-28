@@ -1,34 +1,21 @@
-import { useMemo, useState } from 'react';
-import { useNavigate } from 'react-router';
+import { useState } from 'react';
 
-import { Panel } from '../../components/primitives.js';
-import { FlowChart } from '../components/flow_chart.js';
+import { FluxoStats } from '../components/fluxo_stats.js';
+import { ReceitasDespesasPanel } from '../components/receitas_despesas.js';
+import { SaldoPrevistoContasPanel } from '../components/saldo_previsto_contas.js';
 import { PanelBoundary } from '../components/states.js';
+import { DespesasCategoriaServerPanel } from '../components/despesas_categoria_server.js';
 import { FinanceWelcome } from '../components/finance_welcome.js';
-import { EntryDialog } from '../components/entry_dialog.js';
-import { PeriodControl } from '../components/period_control.js';
+import { NewEntryModal } from '../../views/ledger/new_entry_modal.js';
+import { FlowPeriodControl as PeriodControl } from '../../components/period_control.js';
 import { useFinancePeriod } from '../components/period_provider.js';
-import {
-  ContasPanel,
-  DespesasCategoriaPanel,
-  FaturasAbertasPanel,
-  PanelHeaderAction,
-  ProximosLancamentosPanel,
-  SaldoPrevistoPanel,
-} from '../components/overview_panels.js';
+import { FaturasAbertasPanel } from '../components/overview_panels.js';
+import { ProximosLancamentosPanel } from '../components/proximos_lancamentos.js';
 import { ScreenHeader } from '../components/screen_header.js';
-import { monthResult, monthSeries } from '../domain/overview.js';
-import { projectedMonths } from '../domain/projection.js';
-import { emptyEntryDraft } from '../domain/entry_ops.js';
-import { formatMonth } from '../lib/format.js';
-import { PRIMARY_LABELS, pluralize } from '../lib/header.js';
+import { formatDayOfMonth, formatMonth } from '../lib/format.js';
+import { PRIMARY_LABELS } from '../lib/header.js';
 import { formatRange, isWholeMonth } from '../lib/period.js';
-import { financeRoutes } from '../lib/routes.js';
 import { useFinanceData, useFinanceStore } from '../store/finance_store.js';
-import { commands } from '../store/commands.js';
-
-/** Quantos meses depois do atual o gráfico de receitas × despesas prevê. */
-const PROJECTED_MONTHS = 3;
 
 /**
  * Visão geral (prancha 01): como estou no mês, para onde o saldo vai e de onde
@@ -38,20 +25,8 @@ const PROJECTED_MONTHS = 3;
 export const OverviewScreen = (): React.ReactElement => {
   const data = useFinanceData();
   const store = useFinanceStore();
-  const navigate = useNavigate();
   const [creating, setCreating] = useState(false);
   const { range, setRange, today } = useFinancePeriod();
-  const result = monthResult(data, range, today);
-  const series = monthSeries(data, range, today);
-  const current = series[series.length - 1];
-  const future = useMemo(
-    () =>
-      current?.selected === true && current.inProgress
-        ? projectedMonths(data, today, PROJECTED_MONTHS).slice(1)
-        : [],
-    [data, today, current?.selected, current?.inProgress],
-  );
-
   const firstUse =
     data.accounts.length === 0 && data.cards.length === 0 && data.entries.length === 0;
 
@@ -70,61 +45,44 @@ export const OverviewScreen = (): React.ReactElement => {
     <>
       <ScreenHeader
         title="Visão geral"
-        subtitle={`Finanças · ${isWholeMonth(range) ? formatMonth(range.from) : formatRange(range, today)} · receitas e despesas · ${pluralize(result.accountsCount, 'conta', 'contas')} e ${pluralize(data.cards.length, 'cartão', 'cartões')}`}
+        subtitle={`Finanças · ${isWholeMonth(range) ? formatMonth(range.from) : formatRange(range, today)}${isWholeMonth(range) && range.from.slice(0, 7) === today.slice(0, 7) ? ` · ${formatDayOfMonth(today)}` : ''}`}
         period={<PeriodControl value={range} onChange={setRange} today={today} />}
         primary={{ label: PRIMARY_LABELS.entries, onClick: () => setCreating(true) }}
       />
       <div className="flex flex-col gap-4">
+        <PanelBoundary title="os indicadores do mês">
+          <FluxoStats today={today} />
+        </PanelBoundary>
         {/* Cards na mesma linha têm a mesma altura (grid com itens esticados). */}
         <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
           <PanelBoundary title="o saldo previsto">
-            <SaldoPrevistoPanel data={data} today={today} />
+            <SaldoPrevistoContasPanel today={today} />
           </PanelBoundary>
           <PanelBoundary title="as despesas por categoria">
-            <DespesasCategoriaPanel data={data} range={range} today={today} />
+            <DespesasCategoriaServerPanel range={range} today={today} />
           </PanelBoundary>
         </div>
-        <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-          <PanelBoundary title="os próximos lançamentos">
-            <ProximosLancamentosPanel data={data} today={today} />
+        <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+          <PanelBoundary title="as próximas movimentações">
+            <ProximosLancamentosPanel today={today} />
           </PanelBoundary>
           <div className="flex min-w-0 flex-col gap-4">
             <PanelBoundary title="as faturas abertas">
               <FaturasAbertasPanel data={data} today={today} />
             </PanelBoundary>
-            <PanelBoundary title="as contas">
-              <ContasPanel data={data} today={today} />
-            </PanelBoundary>
           </div>
         </div>
-        <Panel
-          title="Receitas × despesas"
-          action={
-            <PanelHeaderAction
-              hint={`últimos 12 meses${future.length > 0 ? ` e os ${future.length} seguintes` : ''}`}
-              more={{ to: financeRoutes.entries(), label: 'Lançamentos' }}
-            />
-          }
-        >
-          <PanelBoundary title="o gráfico">
-            <FlowChart points={series} projected={future} />
-          </PanelBoundary>
-        </Panel>
+        <ReceitasDespesasPanel today={today} />
       </div>
 
       {creating ? (
-        <EntryDialog
-          mode="new"
-          onSaveAndNew={(draft) => store.run(commands.addEntry(draft, today))}
-          data={data}
+        <NewEntryModal
           today={today}
-          initial={emptyEntryDraft(today)}
+          accounts={data.accounts
+            .filter((account) => account.archived !== true)
+            .map((account) => ({ id: account.id, name: account.name }))}
+          onSaved={() => store.start()}
           onClose={() => setCreating(false)}
-          onCreateRecurring={() => navigate(financeRoutes.recurrings())}
-          onSave={(draft) => {
-            store.run(commands.addEntry(draft, today));
-            setCreating(false);
-          }}
         />
       ) : null}
     </>

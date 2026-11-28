@@ -5,7 +5,7 @@ import { PRIMARY_LABELS, pluralize } from './header.js';
 describe('cabeçalho padrão', () => {
   it('o rótulo do botão principal muda por tela', () => {
     expect(PRIMARY_LABELS).toEqual({
-      entries: 'Lançamento',
+      entries: 'Movimentação',
       accounts: 'Conta',
       cards: 'Cartão',
       recurrings: 'Recorrente',

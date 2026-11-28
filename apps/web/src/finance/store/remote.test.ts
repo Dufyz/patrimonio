@@ -157,7 +157,7 @@ const play = async (command: Command) => {
 describe('corpos das escritas respeitam o contrato da API', () => {
   const today = '2026-10-24';
 
-  it('lançamento à vista e parcelado', async () => {
+  it('movimentação à vista e parcelado', async () => {
     const draft = {
       ...emptyEntryDraft(today),
       description: 'Mercado',
@@ -174,7 +174,7 @@ describe('corpos das escritas respeitam o contrato da API', () => {
     ]);
   });
 
-  it('lançamento dividido em duas origens', async () => {
+  it('movimentação dividido em duas origens', async () => {
     const draft = {
       ...emptyEntryDraft(today),
       description: 'Jantar',
@@ -296,7 +296,7 @@ describe('corpos das escritas respeitam o contrato da API', () => {
     expect(() => c.cardItemBody.parse(charge?.body)).not.toThrow();
   });
 
-  it('excluir, recategorizar e mover vão lançamento a lançamento', async () => {
+  it('excluir, recategorizar e mover vão movimentação a movimentação', async () => {
     expect(await play(commands.deleteEntries([ID.entry]))).toEqual([
       { method: 'DELETE', path: `/entries/${ID.entry}` },
     ]);

@@ -13,6 +13,8 @@ import {
 import { colorForToken } from '../lib/tokens.js';
 import { useViewportWidth } from './use_element_width.js';
 import { Icon } from './icon.js';
+import { FinTable, SortTh, SummaryRow, Td, Th } from './table_parts.js';
+import type { SortState } from '../lib/table_sort.js';
 
 /**
  * D-04 · A tabela densa.
@@ -48,6 +50,8 @@ export type DataTableProps<Row> = {
   readonly rowId: (row: Row) => string;
   readonly rowLabel: (row: Row) => string;
   readonly total?: GroupSummary | undefined;
+  /** O rótulo da linha de total; sem ele, "Total". */
+  readonly totalLabel?: string | undefined;
   readonly rowsPerGroup?: number | undefined;
   readonly onOpenRow?: ((row: Row) => void) | undefined;
   /**
@@ -68,7 +72,15 @@ export type DataTableProps<Row> = {
    * Linha desabilitada: esmaecida, sem abrir nem menu, e sempre no fim do grupo.
    * É a posição encerrada, que aparece na tabela mas não se opera.
    */
+  /** Um atalho no cabeçalho do grupo, como "Filtrar" por classe. */
+  readonly groupAction?:
+    | ((
+        group: TableGroup<Row>,
+      ) => { readonly label: string; readonly onSelect: () => void } | null)
+    | undefined;
   readonly isRowDisabled?: ((row: Row) => boolean) | undefined;
+  /** Linhas que vão para o fim do grupo, mas continuam clicáveis (posição encerrada). */
+  readonly isRowPinnedLast?: ((row: Row) => boolean) | undefined;
   /** Largura imposta, para teste e para a comparação visual. */
   readonly width?: number | undefined;
   /** As colunas que a pessoa escolheu em Exibição; a largura ainda pode escondê-las. */
@@ -81,13 +93,6 @@ export type DataTableProps<Row> = {
   readonly onSortChange?: ((sort: Sort | null) => void) | undefined;
 };
 
-const alignClass = (numeric: boolean): string => (numeric ? 'text-right' : 'text-left');
-
-const SORT_GLYPH = { asc: '↑', desc: '↓' } as const;
-
-const HEADER_TYPOGRAPHY =
-  'tabular text-label font-medium tracking-[0.06em] whitespace-nowrap text-ink-3 uppercase';
-
 export const DataTable = <Row,>({
   caption,
   columns,
@@ -95,6 +100,7 @@ export const DataTable = <Row,>({
   rowId,
   rowLabel,
   total,
+  totalLabel,
   rowsPerGroup,
   onOpenRow,
   openOnClick = false,
@@ -104,6 +110,8 @@ export const DataTable = <Row,>({
   renderExpansion,
   emptyState,
   isRowDisabled,
+  isRowPinnedLast,
+  groupAction,
   width: forcedWidth,
   columnPreference = EMPTY_COLUMN_PREFERENCE,
   sort: controlledSort,
@@ -152,7 +160,9 @@ export const DataTable = <Row,>({
         ...(total === undefined ? {} : { total }),
         ...(rowsPerGroup === undefined ? {} : { rowsPerGroup }),
         expandable: renderExpansion !== undefined,
-        ...(isRowDisabled === undefined ? {} : { pinLast: isRowDisabled }),
+        ...((isRowPinnedLast ?? isRowDisabled) === undefined
+          ? {}
+          : { pinLast: isRowPinnedLast ?? isRowDisabled }),
       }),
     [
       groups,
@@ -164,6 +174,7 @@ export const DataTable = <Row,>({
       rowsPerGroup,
       renderExpansion,
       isRowDisabled,
+      isRowPinnedLast,
     ],
   );
 
@@ -229,50 +240,36 @@ export const DataTable = <Row,>({
     }
   };
 
+  const sortState: SortState =
+    state.sort === null || state.sort === undefined
+      ? null
+      : { key: state.sort.columnId, dir: state.sort.direction };
+
   const hasRows = groups.some((group) => group.rows.length > 0);
 
   return (
     <div ref={container} className="w-full">
-      <table
-        className="w-full table-auto border-collapse text-cell"
-        data-width-tier={width}
-      >
-        <caption className="sr-only">{caption}</caption>
-
-        <thead>
+      <FinTable caption={caption}>
+        <thead data-width-tier={width}>
           <tr className="border-b border-line">
-            {shown.map((column) => (
-              <th
-                key={column.id}
-                scope="col"
-                className={`px-3 py-[9px] ${alignClass(column.numeric === true)}`}
-                aria-sort={
-                  state.sort?.columnId === column.id
-                    ? state.sort.direction === 'asc'
-                      ? 'ascending'
-                      : 'descending'
-                    : 'none'
-                }
-              >
-                {column.sortable === true ? (
-                  <button
-                    type="button"
-                    // O `text-transform` do `th` não chega ao botão: a folha de
-                    // estilo do navegador o zera em todo controle de formulário.
-                    className={`${HEADER_TYPOGRAPHY} cursor-pointer hover:text-ink`}
-                    onClick={() => onSort(column.id)}
-                  >
-                    {column.header}
-                    {state.sort?.columnId === column.id
-                      ? ` ${SORT_GLYPH[state.sort.direction]}`
-                      : ''}
-                  </button>
-                ) : (
-                  <span className={HEADER_TYPOGRAPHY}>{column.header}</span>
-                )}
-              </th>
-            ))}
-            {rowActions === undefined ? null : <th className="w-11" />}
+            {shown.map((column) => {
+              const align = column.numeric === true ? 'right' : 'left';
+              return column.sortable === true ? (
+                <SortTh
+                  key={column.id}
+                  label={column.header}
+                  sortKey={column.id}
+                  sort={sortState}
+                  onSort={onSort}
+                  align={align}
+                />
+              ) : (
+                <Th key={column.id} align={align}>
+                  {column.header}
+                </Th>
+              );
+            })}
+            {rowActions === undefined ? null : <Th className="w-11" />}
           </tr>
         </thead>
 
@@ -290,46 +287,59 @@ export const DataTable = <Row,>({
               return (
                 <tr key={entry.id} className="border-b border-line bg-panel-2">
                   {shown.map((column, index) => (
-                    <td
+                    <Td
                       key={column.id}
-                      className={`py-(--row-pad) px-3 font-semibold ${alignClass(
-                        column.numeric === true,
-                      )}`}
+                      numeric={column.numeric === true}
+                      className="font-semibold"
                     >
                       {index === 0 ? (
-                        <button
-                          type="button"
-                          className="flex cursor-pointer items-center gap-2 whitespace-nowrap"
-                          aria-expanded={!entry.collapsed}
-                          onClick={() =>
-                            setState((current) => ({
-                              ...current,
-                              collapsedGroups: toggle(
-                                current.collapsedGroups,
-                                entry.group.key,
-                              ),
-                            }))
-                          }
-                        >
-                          <span aria-hidden="true" className="text-ink-3">
-                            <Icon
-                              name={entry.collapsed ? 'chevron-right' : 'chevron-down'}
+                        <div className="flex items-center">
+                          <button
+                            type="button"
+                            className="flex cursor-pointer items-center gap-2 whitespace-nowrap"
+                            aria-expanded={!entry.collapsed}
+                            onClick={() =>
+                              setState((current) => ({
+                                ...current,
+                                collapsedGroups: toggle(
+                                  current.collapsedGroups,
+                                  entry.group.key,
+                                ),
+                              }))
+                            }
+                          >
+                            <span aria-hidden="true" className="text-ink-3">
+                              <Icon
+                                name={entry.collapsed ? 'chevron-right' : 'chevron-down'}
+                              />
+                            </span>
+                            <span
+                              aria-hidden="true"
+                              className="size-2 rounded-xs"
+                              style={{
+                                backgroundColor: colorForToken(entry.group.colorToken),
+                              }}
                             />
-                          </span>
-                          <span
-                            aria-hidden="true"
-                            className="size-2 rounded-xs"
-                            style={{
-                              backgroundColor: colorForToken(entry.group.colorToken),
-                            }}
-                          />
-                          {entry.group.label}
-                          <span className="font-normal text-ink-3">{entry.count}</span>
-                        </button>
+                            {entry.group.label}
+                            <span className="font-normal text-ink-3">{entry.count}</span>
+                          </button>
+                          {(() => {
+                            const action = groupAction?.(entry.group) ?? null;
+                            return action === null ? null : (
+                              <button
+                                type="button"
+                                className="ml-2 cursor-pointer text-xs font-normal text-accent underline"
+                                onClick={action.onSelect}
+                              >
+                                {action.label}
+                              </button>
+                            );
+                          })()}
+                        </div>
                       ) : (
                         column.summary?.(entry.group.summary)
                       )}
-                    </td>
+                    </Td>
                   ))}
                   {rowActions === undefined ? null : <td />}
                 </tr>
@@ -362,19 +372,16 @@ export const DataTable = <Row,>({
 
             if (entry.kind === 'total') {
               return (
-                <tr key={entry.id} className="border-t border-line-2 font-semibold">
+                <SummaryRow key={entry.id} kind="total">
                   {shown.map((column, index) => (
-                    <td
-                      key={column.id}
-                      className={`py-(--row-pad) px-3 ${alignClass(
-                        column.numeric === true,
-                      )}`}
-                    >
-                      {index === 0 ? 'Total' : column.summary?.(entry.summary)}
-                    </td>
+                    <Td key={column.id} numeric={column.numeric === true}>
+                      {index === 0
+                        ? (totalLabel ?? 'Total')
+                        : column.summary?.(entry.summary)}
+                    </Td>
                   ))}
                   {rowActions === undefined ? null : <td />}
-                </tr>
+                </SummaryRow>
               );
             }
 
@@ -439,18 +446,17 @@ export const DataTable = <Row,>({
                 }}
               >
                 {shown.map((column) => (
-                  <td
+                  <Td
                     key={column.id}
-                    className={`py-(--row-pad) px-3 ${alignClass(
-                      column.numeric === true,
-                    )} ${
+                    numeric={column.numeric === true}
+                    className={
                       column.flexible === true
                         ? 'w-full max-w-0 truncate'
                         : 'whitespace-nowrap'
-                    }`}
+                    }
                   >
                     {column.cell(entry.row)}
-                  </td>
+                  </Td>
                 ))}
                 {rowActions === undefined ? null : disabled ? (
                   <td className="px-1.5 py-1" />
@@ -468,7 +474,7 @@ export const DataTable = <Row,>({
             );
           })}
         </tbody>
-      </table>
+      </FinTable>
     </div>
   );
 };

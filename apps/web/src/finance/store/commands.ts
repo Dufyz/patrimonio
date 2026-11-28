@@ -134,7 +134,7 @@ const recurringBody = (data: FinanceData, draft: recurringOps.RecurringDraft) =>
 });
 
 export const commands = {
-  // ─── Lançamentos ───────────────────────────────────────────────────────────
+  // ─── Movimentações ───────────────────────────────────────────────────────────
   addEntry: (draft: entryOps.EntryDraft, today: IsoDate): Command =>
     command(
       (data) => entryOps.addEntry(data, draft, today),
@@ -452,7 +452,7 @@ export const commands = {
         }),
     ),
 
-  /** RN-61: os lançamentos e recorrentes da categoria passam para a escolhida, depois ela sai. */
+  /** RN-61: as movimentações e recorrentes da categoria passam para a escolhida, depois ela sai. */
   deleteCategory: (id: string, replacementId: string | null): Command =>
     command(
       (data) => categoryOps.deleteCategory(data, id, replacementId),
@@ -471,8 +471,6 @@ export const commands = {
               kind: r.kind,
               category_id: replacementId,
               source: r.source,
-              second_source: r.second_source,
-              covers_up_to: r.covers_up_to,
               day: r.day,
               mode: r.mode,
               amount: r.amount,

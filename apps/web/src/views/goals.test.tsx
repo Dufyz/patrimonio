@@ -1,3 +1,4 @@
+import axe from 'axe-core';
 import type { GoalResource, GoalsResource } from '@patrimonio/contracts';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -5,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { deleteGoal, previewGoal, putGoal } from '../api/goals.js';
 import { PreferencesProvider } from '../components/preferences.js';
+import { ShortcutProvider } from '../components/shortcuts.js';
 import type { Resource } from '../lib/use_resource.js';
 import { GoalsView } from './goals.js';
 
@@ -26,6 +28,7 @@ const goal: GoalResource = {
   amount_in_today_brl: true,
   return_assumption: 'IPCA+6',
   created_on: '2025-01-01',
+  version: '2026-11-15T12:00:00.000Z',
   current_value: '318904.00',
   as_of: '2026-09-30',
   progress_pct: '21.26',
@@ -149,7 +152,7 @@ describe('GoalsView', () => {
   it('declara a taxa usada e mostra a tabela de aportes com a chegada de cada um', () => {
     montar({ kind: 'ready', value: dados(goal) });
 
-    expect(screen.getByRole('heading', { name: 'Objetivos' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Objetivo' })).toBeTruthy();
     expect(screen.getByText(/10,69% ao ano/)).toBeTruthy();
     expect(screen.getAllByText('mar/2043').length).toBeGreaterThan(0);
     expect(screen.getAllByText('jan/2040').length).toBeGreaterThan(0);
@@ -161,7 +164,7 @@ describe('GoalsView', () => {
   it('com objetivo definido não há como criar outro, e editar está disponível', () => {
     montar({ kind: 'ready', value: dados(goal) });
 
-    expect(screen.queryByRole('button', { name: 'Novo objetivo' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Definir objetivo' })).toBeNull();
     expect(
       (screen.getByRole('button', { name: 'Editar' }) as HTMLButtonElement).disabled,
     ).toBe(false);
@@ -171,20 +174,21 @@ describe('GoalsView', () => {
     const onRateChange = vi.fn();
     montar({ kind: 'ready', value: dados(goal) }, onRateChange);
 
-    await userEvent.type(screen.getByLabelText(/Rentabilidade esperada/), '4,5');
+    await userEvent.type(screen.getByLabelText(/Rentabilidade esperada ·/), '4,5');
 
     await waitFor(() => expect(onRateChange).toHaveBeenCalledWith('4.5'));
   });
 
-  it('taxa inválida avisa e não simula', async () => {
+  it('a máscara não deixa passar de 100: 150 vira 15, e é isso que simula', async () => {
     const onRateChange = vi.fn();
     montar({ kind: 'ready', value: dados(goal) }, onRateChange);
 
-    await userEvent.type(screen.getByLabelText(/Rentabilidade esperada/), '150');
+    const campo = screen.getByLabelText(/Rentabilidade esperada ·/) as HTMLInputElement;
+    await userEvent.type(campo, '150');
 
-    expect(screen.getByRole('alert').textContent).toMatch(/0 a 100/);
-    await new Promise((resolve) => setTimeout(resolve, 600));
-    expect(onRateChange).not.toHaveBeenCalled();
+    expect(campo.value).toBe('15');
+    expect(screen.queryByRole('alert')).toBeNull();
+    await waitFor(() => expect(onRateChange).toHaveBeenLastCalledWith('15'));
   });
 
   it('projeção bloqueada explica o motivo e não desenha gráfico nem tabela', () => {
@@ -234,18 +238,43 @@ describe('GoalsView', () => {
     expect(screen.getByRole('status').textContent).toMatch(/prazo de jan\/2040 passou/);
   });
 
-  it('sem objetivo, vazio explicado; com erro, alerta e nova tentativa', () => {
+  it('OBJ-06: N sem objetivo abre "Definir objetivo", e com objetivo não faz nada aqui', async () => {
+    const view = (value: GoalsResource) => (
+      <PreferencesProvider storage={null}>
+        <ShortcutProvider>
+          <GoalsView
+            resource={{
+              state: { kind: 'ready', value },
+              pending: false,
+              reload: vi.fn(),
+            }}
+            portfolioId={LONGO}
+            scopeLabel="Longo prazo"
+            rate={null}
+            onRateChange={vi.fn()}
+            monthly={null}
+            onMonthlyChange={vi.fn()}
+          />
+        </ShortcutProvider>
+      </PreferencesProvider>
+    );
+    render(view(dados(null)));
+    await userEvent.keyboard('n');
+    expect(screen.getByRole('heading', { name: 'Novo objetivo' })).toBeTruthy();
+  });
+
+  it('CU-10 · sem objetivo, vazio explicado; com erro, alerta e nova tentativa', () => {
     const { unmount } = montar({ kind: 'ready', value: dados(null) });
-    expect(screen.getByText('Nenhum objetivo ainda')).toBeTruthy();
+    expect(screen.getByText('Esta carteira não tem objetivo.')).toBeTruthy();
     expect(
-      (screen.getByRole('button', { name: 'Novo objetivo' }) as HTMLButtonElement)
+      (screen.getByRole('button', { name: 'Definir objetivo' }) as HTMLButtonElement)
         .disabled,
     ).toBe(false);
     unmount();
 
     montar({ kind: 'error', error: new Error('api fora do ar') });
     expect(screen.getByRole('alert').textContent).toMatch(/api fora do ar/);
-    expect(screen.getByRole('button', { name: 'Tentar de novo' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Tentar novamente' })).toBeTruthy();
   });
 
   describe('o modal do objetivo', () => {
@@ -298,19 +327,23 @@ describe('GoalsView', () => {
       await userEvent.click(screen.getByRole('button', { name: /^Salvar/ }));
 
       await vi.waitFor(() => expect(reload).toHaveBeenCalled());
-      expect(vi.mocked(putGoal)).toHaveBeenCalledWith(LONGO, {
-        name: 'Liberdade',
-        target_amount: '1500000.00',
-        target_date: '2040-01-01',
-        return_assumption: 'IPCA+6',
-        amount_in_today_brl: true,
-      });
+      expect(vi.mocked(putGoal)).toHaveBeenCalledWith(
+        LONGO,
+        {
+          name: 'Liberdade',
+          target_amount: '1500000.00',
+          target_date: '2040-01-01',
+          return_assumption: 'IPCA+6',
+          amount_in_today_brl: true,
+        },
+        '2026-11-15T12:00:00.000Z',
+      );
     });
 
     it('Novo objetivo abre vazio, aponta o que falta e não grava', async () => {
       montar({ kind: 'ready', value: dados(null) });
 
-      await userEvent.click(screen.getByRole('button', { name: 'Novo objetivo' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Definir objetivo' }));
       expect(screen.getByRole('heading', { name: 'Novo objetivo' })).toBeTruthy();
       expect(screen.queryByRole('button', { name: 'Excluir' })).toBeNull();
 
@@ -350,9 +383,25 @@ describe('GoalsView', () => {
         screen.getByRole('heading', { name: 'Excluir Independência financeira?' }),
       ).toBeTruthy();
       expect(
-        screen.getByText(/Posições, lançamentos e patrimônio não mudam/),
+        screen.getByText(/Posições, movimentações e patrimônio não mudam/),
       ).toBeTruthy();
       expect(vi.mocked(deleteGoal)).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe('OBJ-07 · acessibilidade de Objetivos nos dois temas', () => {
+  it.each(['light', 'dark'])('sem violação AA (tema %s)', async (theme) => {
+    document.documentElement.dataset['theme'] = theme;
+    const { container } = montar({ kind: 'ready', value: dados(null) });
+    const result = await axe.run(container, {
+      runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa'] },
+      rules: { 'color-contrast': { enabled: false }, region: { enabled: false } },
+    });
+    expect(
+      result.violations.map(
+        (v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(' | ')}`,
+      ),
+    ).toEqual([]);
   });
 });

@@ -5,14 +5,12 @@
  */
 
 export const PRIMARY_LABELS = {
-  entries: 'Lançamento',
+  entries: 'Movimentação',
   accounts: 'Conta',
   cards: 'Cartão',
   recurrings: 'Recorrente',
   categories: 'Categoria',
 } as const;
-
-export type PrimaryScreen = keyof typeof PRIMARY_LABELS;
 
 /** `1 conta`, `3 contas`. Zero é plural, como na fala. */
 export const pluralize = (count: number, singular: string, plural: string): string =>

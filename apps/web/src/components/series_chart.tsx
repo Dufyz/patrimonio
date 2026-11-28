@@ -19,6 +19,7 @@ import { formatCompact, formatMoney, formatPercent } from '../lib/format.js';
 import { areaFill } from '../lib/tokens.js';
 import { Money, MoneyChange, Percent } from './number.js';
 import { useElementWidth } from './use_element_width.js';
+import { ChartDataTable } from './chart_data_table.js';
 import { useValuesHidden } from './preferences.js';
 
 /**
@@ -99,6 +100,8 @@ export type SeriesChartProps = {
   readonly height?: number;
   /** Área empilhada começa em zero; linha de retorno pode descer abaixo dele. */
   readonly fromZero?: boolean;
+  /** Piso do eixo (de `axisFloor`): o gráfico começa nele em vez de no zero. */
+  readonly floor?: number | undefined;
   readonly xTickLabel: (date: DateOnly) => string;
   readonly tooltipDateLabel: (date: DateOnly) => string;
   readonly width?: number | undefined;
@@ -109,7 +112,7 @@ export type SeriesChartProps = {
   readonly markerLegend?: string | undefined;
   readonly reference?: ChartReference | undefined;
   /**
-   * O primeiro lançamento da carteira. Antes dele não há história, e a faixa
+   * O primeira movimentação da carteira. Antes dele não há história, e a faixa
    * hachurada diz isso em vez de deixar uma linha reta no zero parecer dado.
    */
   readonly inception?: DateOnly | null | undefined;
@@ -135,6 +138,7 @@ export const SeriesChart = ({
   ariaLabel,
   height = DEFAULT_HEIGHT,
   fromZero = false,
+  floor,
   xTickLabel,
   tooltipDateLabel,
   width: forcedWidth,
@@ -193,7 +197,10 @@ export const SeriesChart = ({
     ...markerValues(markers),
     ...(reference === undefined ? [] : markerValues([{ value: reference.value }])),
   ];
-  const domain = domainOf(values, { fromZero });
+  const domain = domainOf(
+    values,
+    floor === undefined ? { fromZero } : { fromZero, floor },
+  );
 
   const x = linearScale([0, Math.max(1, dates.length - 1)], [0, plotWidth]);
   const y = linearScale(domain, [plotHeight, 0]);
@@ -229,7 +236,7 @@ export const SeriesChart = ({
   const baseline = y(Math.max(domain[0], Math.min(0, domain[1])));
 
   // Onde a história começa: o primeiro dia da série em ou depois do primeiro
-  // lançamento. Antes dele, a faixa hachurada.
+  // movimentação. Antes dele, a faixa hachurada.
   const inceptionIndex =
     inception === null || inception === undefined
       ? -1
@@ -363,7 +370,7 @@ export const SeriesChart = ({
                     textAnchor="middle"
                     className="fill-ink-3 text-label"
                   >
-                    antes do primeiro lançamento
+                    antes da primeira movimentação
                   </text>
                 ) : null}
               </g>
@@ -547,6 +554,24 @@ export const SeriesChart = ({
             })}
           </g>
         </svg>
+
+        <ChartDataTable
+          caption={ariaLabel}
+          rowLabels={dates.map((date) => tooltipDateLabel(date))}
+          columns={[
+            ...visibleSeries.map((entry) => ({
+              id: entry.id,
+              label: entry.label,
+              values: dates.map((_, index) => entry.points[index]?.value ?? null),
+            })),
+            ...visibleBands.map((band) => ({
+              id: band.id,
+              label: band.label,
+              values: dates.map((_, index) => band.values[index]?.amount ?? null),
+            })),
+          ]}
+          format={valueFormat}
+        />
 
         {hover === null || hovered === undefined ? null : (
           <ChartTooltip

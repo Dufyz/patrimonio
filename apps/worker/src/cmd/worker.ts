@@ -1,3 +1,5 @@
+import { sameContentAtDestination } from '@patrimonio/backup';
+import { createBackupLogRepository, migrationStatus } from '@patrimonio/db';
 import { environment } from '@patrimonio/env';
 import { registerSchedules } from '@patrimonio/queue';
 
@@ -32,7 +34,23 @@ const workers = [
   marketStage(deps),
   closeStage(deps),
   importStage(deps),
-  backupStage(deps),
+  backupStage({
+    ...deps,
+    log: createBackupLogRepository(container.sql),
+    reread: sameContentAtDestination,
+    counts: async () => {
+      const [row] = await container.sql<{ entries: number; portfolios: number }[]>`
+        SELECT
+          ((SELECT COUNT(*) FROM fin_entry) + (SELECT COUNT(*) FROM transaction))::INTEGER AS entries,
+          (SELECT COUNT(*) FROM portfolio)::INTEGER AS portfolios
+      `;
+      return { entries: row?.entries ?? 0, portfolios: row?.portfolios ?? 0 };
+    },
+    schemaVersion: async () => {
+      const status = await migrationStatus(environment.database.connection);
+      return String(status.applied.length).padStart(3, '0');
+    },
+  }),
   financeStage(deps),
 ];
 

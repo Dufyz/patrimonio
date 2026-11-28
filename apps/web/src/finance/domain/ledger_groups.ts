@@ -9,7 +9,7 @@ import { allSources, sourceName } from './sources.js';
 import type { Category, Entry, FinanceData } from './types.js';
 
 /**
- * Os grupos da tabela de Lançamentos: por dia (FIN-302) e por tipo, categoria e
+ * Os grupos da tabela de Movimentações: por dia (FIN-302) e por tipo, categoria e
  * conta (FIN-304). Todos usam a mesma forma de grupo, e a faixa de indicadores,
  * a busca e os filtros não dependem do agrupamento escolhido.
  */

@@ -24,7 +24,7 @@ import type {
   FieldErrors,
 } from '../../lib/entry.js';
 import { formatShortDate } from '../../lib/positions.js';
-import { EffectPanel } from './effect_table.js';
+import { EffectPanel } from '../../components/effect_table.js';
 import { Callout, Field, Input, MoneyInput, Select, useVisibleErrors } from './fields.js';
 import { FormShell } from './form_shell.js';
 import { EntrySummary } from './wizard.js';
@@ -32,9 +32,9 @@ import { InstitutionPicker } from './institution_picker.js';
 import { usePreview, useSave } from './hooks.js';
 
 /**
- * T-10 · Editar lançamento (prancha 17B).
+ * T-10 · Editar movimentação (prancha 17B).
  *
- * Três coisas distinguem a edição do lançamento novo:
+ * Três coisas distinguem a edição da movimentação nova:
  *
  * - **o que mudou fica marcado**, com o valor de antes ao lado do campo — em
  *   um formulário de dez campos, achar o que se mexeu é o trabalho que a tela
@@ -43,18 +43,21 @@ import { usePreview, useSave } from './hooks.js';
  *   data mais antiga entre a original e a nova muda. O aviso diz a partir de
  *   quando, em vez de uma frase genérica;
  * - **Excluir** fica à esquerda e em vermelho, longe de Salvar, e passa por
- *   confirmação que nomeia o lançamento. A exclusão tem desfazer.
+ *   confirmação que nomeia a movimentação. A exclusão tem desfazer.
  */
 
 type Loaded =
   | { readonly status: 'loading' }
   | { readonly status: 'error'; readonly message: string }
-  | { readonly status: 'ready'; readonly transaction: TransactionResource };
+  | {
+      readonly status: 'ready';
+      readonly transaction: TransactionResource;
+    };
 
 const effectKindOf = (transaction: TransactionResource): EffectKind =>
   transaction.kind === 'buy' || transaction.kind === 'sell' ? transaction.kind : 'payout';
 
-/** O lançamento, carregado; o formulário só existe quando ele chegou. */
+/** A movimentação, carregado; o formulário só existe quando ele chegou. */
 export const EditEntry = ({
   transactionId,
   reference,
@@ -93,7 +96,7 @@ export const EditEntry = ({
 
   if (loaded.status === 'loading') {
     return (
-      <SkeletonRegion label="Carregando o lançamento" className="py-4">
+      <SkeletonRegion label="Carregando a movimentação" className="py-4">
         <SkeletonLines lines={5} />
       </SkeletonRegion>
     );
@@ -219,7 +222,7 @@ export const EditFormView = ({
     if (!built.ok || built.changed.length === 0) return;
 
     const receipt = await save.run((key) =>
-      updateTransaction(transaction.id, built.body, key),
+      updateTransaction(transaction.id, built.body, key, transaction.updated_at),
     );
     if (receipt !== null) onSaved(receipt);
   };
@@ -269,9 +272,9 @@ export const EditFormView = ({
                 term: 'Operação',
                 value:
                   transaction.kind === 'buy'
-                    ? 'Compra'
+                    ? 'Aporte'
                     : transaction.kind === 'sell'
-                      ? 'Venda'
+                      ? 'Resgate'
                       : 'Provento',
               },
               { term: 'Criado em', value: fullDate(transaction.created_at.slice(0, 10)) },
@@ -293,7 +296,7 @@ export const EditFormView = ({
         }
       >
         <Callout tone="warning">
-          Alterar este lançamento recalcula preço médio, resultado e rentabilidade a
+          Alterar esta movimentação recalcula preço médio, resultado e rentabilidade a
           partir de {fullDate(since)}.
         </Callout>
 
@@ -488,7 +491,7 @@ export const EditFormView = ({
 
       <ConfirmDialog
         open={confirmingDelete}
-        title="Excluir lançamento"
+        title="Excluir movimentação"
         subject={subject}
         consequence={`O preço médio e as posições são recalculados a partir de ${formatShortDate(transaction.trade_date)}. Dá para desfazer logo depois.`}
         onConfirm={() => {

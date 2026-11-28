@@ -53,6 +53,7 @@ import {
   usedPayoutSlices,
   usesValueChart,
   fixedIncomeFacts,
+  daysToMaturity,
   historyCsv,
 } from '../lib/asset_page.js';
 import { CSV_BOM } from '../lib/statement.js';
@@ -96,7 +97,7 @@ export type AssetScreenProps = {
   readonly portfolioId: string;
   readonly scopeLabel: string;
   readonly onBack: () => void;
-  /** Abre Movimentações filtrada por este ativo, em todo o período. */
+  /** Abre Movimentações filtrado por este ativo. */
   readonly onOpenStatement?: ((search: string) => void) | undefined;
 };
 
@@ -175,6 +176,30 @@ export const AssetScreen = ({
     return () => controller.abort();
   }, [assetRef, portfolioId, period, kind, reloads, entry.version]);
 
+  // POS-07 · `N` nesta página abre o modal já neste ativo (a tela se sobrepõe ao global).
+  const openForAsset = entry.openEntry;
+  const shortcutAsset = resource?.asset ?? null;
+  const shortcutHeld = resource?.position?.quantity ?? null;
+  const assetShortcuts = useMemo(
+    () =>
+      shortcutAsset === null
+        ? {}
+        : {
+            new_transaction: () =>
+              openForAsset({
+                asset: {
+                  id: shortcutAsset.asset_id,
+                  label: assetTitle(shortcutAsset),
+                  name: shortcutAsset.name,
+                  held: shortcutHeld,
+                },
+                portfolioId,
+              }),
+          },
+    [openForAsset, shortcutAsset, shortcutHeld, portfolioId],
+  );
+  useShortcuts(assetShortcuts);
+
   if (error !== null) {
     return <AssetError assetRef={assetRef} error={error} onBack={onBack} />;
   }
@@ -187,7 +212,7 @@ export const AssetScreen = ({
         <SkeletonPanel>
           <SkeletonChart />
         </SkeletonPanel>
-        <SkeletonPanel title="Lançamentos">
+        <SkeletonPanel title="Movimentações">
           <SkeletonTable rows={5} columns={5} />
         </SkeletonPanel>
       </SkeletonRegion>
@@ -264,6 +289,7 @@ export const AssetScreen = ({
                     style={{ backgroundColor: dotColor }}
                   />
                   {resource.asset.category_name}
+                  {lotsView !== null ? ' · caixinha' : null}
                 </span>
               )}
               {resource.asset.sector === null ? null : (
@@ -290,13 +316,13 @@ export const AssetScreen = ({
               </span>
               <span className="flex items-center gap-1.5 text-xs text-ink-3">
                 {lotsView !== null ? (
-                  <span>valor bruto</span>
+                  <span>valor na curva</span>
                 ) : resource.price.value === null &&
                   resource.position !== null &&
                   usesValueChart(resource) ? (
                   <span>valor na curva</span>
                 ) : null}
-                {lotsView !== null || resource.price.day_change_ratio === null ? null : (
+                {resource.price.day_change_ratio === null ? null : (
                   <>
                     <PercentChange value={resource.price.day_change_ratio} />
                     <span>hoje</span>
@@ -307,7 +333,10 @@ export const AssetScreen = ({
                     <span aria-hidden="true">·</span>
                     <span className="flex items-center gap-1">
                       {resource.price.price_health === null ? null : (
-                        <PriceHealthDot kind={resource.price.price_health} />
+                        <PriceHealthDot
+                          kind={resource.price.price_health}
+                          priceDate={resource.price.price_date}
+                        />
                       )}
                       {stamp}
                     </span>
@@ -326,14 +355,39 @@ export const AssetScreen = ({
                 label={`Ações de ${title}`}
                 items={[
                   {
+                    id: 'buy',
+                    label: 'Lançar aporte',
+                    icon: <Icon name="plus" />,
+                    onSelect: () => entry.openEntry(entryFor('buy')),
+                  },
+                  {
+                    id: 'sell',
+                    label: 'Lançar resgate',
+                    icon: <Icon name="swap" />,
+                    onSelect: () => entry.openEntry(entryFor('sell')),
+                  },
+                  {
+                    id: 'payout',
+                    label: 'Lançar provento',
+                    icon: <Icon name="coin" />,
+                    onSelect: () => entry.openEntry(entryFor('payout')),
+                  },
+                  {
+                    id: 'event',
+                    label: 'Lançar evento',
+                    icon: <Icon name="tag" />,
+                    onSelect: () => entry.openEntry(entryFor('event')),
+                  },
+                  {
                     id: 'edit',
+                    separatorBefore: true,
                     label: 'Editar ativo',
                     icon: <Icon name="pencil" />,
                     onSelect: () => setDialog('edit'),
                   },
                   {
                     id: 'manual_price',
-                    label: 'Definir preço manual',
+                    label: 'Definir preço',
                     icon: <Icon name="tag" />,
                     onSelect: () => setManualPriceOpen(true),
                   },
@@ -347,7 +401,7 @@ export const AssetScreen = ({
                   },
                   {
                     id: 'transactions',
-                    label: 'Ver todos os lançamentos',
+                    label: 'Ver todas as movimentações',
                     icon: <Icon name="swap" />,
                     disabled: onOpenStatement === undefined,
                     onSelect: () => onOpenStatement?.(title),
@@ -547,7 +601,7 @@ const QUANTITY_NOUNS: Readonly<Record<string, string>> = {
  * A faixa de números do topo (prancha 14): quatro células que respondem "quanto
  * tenho, quanto pus, quanto rendeu e quanto pesa", e uma linha de apoio com o
  * que explica o resultado. Posição zerada não mostra zeros: diz que está zerada
- * e, se o papel já teve lançamentos, mostra o que ele rendeu na vida — é o que
+ * e, se o papel já teve movimentações, mostra o que ele rendeu na vida — é o que
  * permite abrir um papel vendido e ainda ver a conta dele.
  */
 const KpiStrip = ({
@@ -642,28 +696,24 @@ const KpiStrip = ({
         ? (Number(lots.accrued_interest) / Number(lots.principal)).toFixed(6)
         : null;
 
+    const dayChange =
+      resource.price.day_change_ratio === null ? null : (
+        <>
+          {' · '}
+          <PercentChange value={resource.price.day_change_ratio} /> hoje
+        </>
+      );
     cells = [
-      lots !== null
-        ? {
-            label: 'Valor bruto',
-            value: <Money value={lots.gross_value} />,
-            sub: 'na curva de hoje',
-          }
-        : {
-            label: 'Valor atualizado',
-            value: <Money value={position.value} />,
-            sub: (
-              <>
-                na curva
-                {resource.price.day_change_ratio === null ? null : (
-                  <>
-                    {' · '}
-                    <PercentChange value={resource.price.day_change_ratio} /> hoje
-                  </>
-                )}
-              </>
-            ),
-          },
+      {
+        label: 'Valor atualizado',
+        value: <Money value={lots !== null ? lots.gross_value : position.value} />,
+        sub: (
+          <>
+            na curva
+            {dayChange}
+          </>
+        ),
+      },
       {
         label: 'Valor investido',
         value: <Money value={lots !== null ? lots.principal : position.cost_basis} />,
@@ -686,65 +736,100 @@ const KpiStrip = ({
               value={accruedRatio ?? position.open_result_ratio}
               decimals={2}
             />{' '}
-            sobre o valor investido
+            sobre o principal
           </>
         ),
       },
-      lots === null
-        ? {
-            label: 'Peso na carteira',
-            value: <Percent value={position.weight} decimals={1} />,
-            sub: portfolioName,
-          }
-        : {
-            label: 'Valor líquido',
-            value: <Money value={lots.net_value} />,
-            sub: (
-              <>
-                se resgatado hoje, depois de <Money value={lots.iof_due} /> de IOF e{' '}
-                <Money value={lots.tax_due} /> de IR
-              </>
-            ),
-          },
+      {
+        label: 'Peso na carteira',
+        value: <Percent value={position.weight} decimals={1} />,
+        sub: portfolioName,
+      },
     ];
-    // Caixinha: bruto, líquido, investido e rendimento, nessa ordem.
-    if (lots !== null && cells.length === 4) {
-      const [gross, invested, yielded, net] = cells as [
-        KpiCell,
-        KpiCell,
-        KpiCell,
-        KpiCell,
+    if (!caixinha) {
+      // POS-06 · CDB comum: aplicado, valor na curva, resultado, taxa, vencimento e prazo.
+      const maturity = resource.asset.maturity_date;
+      const today = new Date().toISOString().slice(0, 10);
+      const days = maturity === null ? null : daysToMaturity(maturity, today);
+      cells = [
+        {
+          label: 'Aplicado',
+          value: <Money value={lots !== null ? lots.principal : position.cost_basis} />,
+          sub:
+            lifetime.first_trade_date === null
+              ? portfolioName
+              : `em ${formatFullDate(lifetime.first_trade_date)}`,
+        },
+        {
+          label: 'Valor na curva',
+          value: <Money value={lots !== null ? lots.gross_value : position.value} />,
+          sub: 'com o CDI do dia',
+        },
+        {
+          label: 'Resultado',
+          value: (
+            <MoneyChange
+              value={lots !== null ? lots.accrued_interest : position.open_result}
+            />
+          ),
+          sub: (
+            <PercentChange
+              value={accruedRatio ?? position.open_result_ratio}
+              decimals={2}
+            />
+          ),
+        },
+        {
+          label: 'Taxa contratada',
+          value: terms.find((entry) => entry.label === 'Remuneração')?.value ?? '—',
+          sub: null,
+        },
+        {
+          label: 'Vencimento',
+          value: maturity === null ? '—' : formatFullDate(maturity),
+          sub: null,
+        },
+        {
+          label: 'Dias até o vencimento',
+          value: days === null ? '—' : days < 0 ? 'vencido' : String(days),
+          sub: null,
+        },
       ];
-      cells = [gross, net, invested, yielded];
     }
-
-    facts = [
-      ...(lots === null
-        ? []
-        : [
-            {
-              label: 'Peso na carteira',
-              value: <Percent value={position.weight} decimals={1} />,
-            },
-          ]),
-      ...pick('Remuneração'),
-      ...(caixinha ? [] : pick('Vencimento')),
-      ...(caixinha ? [] : pick('Carência', 'Liquidez')),
-      ...(caixinha
-        ? [
-            {
-              label: 'Rentabilidade (TIR)',
-              value: <PercentChange value={lifetime.xirr_ratio} decimals={1} />,
-            },
-          ]
-        : []),
-      ...(lots === null
-        ? []
-        : [
-            { label: 'IOF', value: <Money value={lots.iof_due} /> },
-            { label: 'IR', value: <Money value={lots.tax_due} /> },
-          ]),
-    ];
+    facts = caixinha
+      ? [
+          ...pick('Remuneração'),
+          {
+            label: 'Rentabilidade (TIR)',
+            value: <PercentChange value={lifetime.xirr_ratio} decimals={1} />,
+          },
+          ...(lots === null
+            ? []
+            : [
+                { label: 'IR estimado', value: <Money value={lots.tax_due} /> },
+                {
+                  label: 'Líquido se resgatado hoje',
+                  value: <Money value={lots.net_value} />,
+                },
+              ]),
+        ]
+      : [
+          ...(lots === null
+            ? []
+            : [
+                {
+                  label: 'Peso na carteira',
+                  value: <Percent value={position.weight} decimals={1} />,
+                },
+              ]),
+          ...pick('Carência', 'Liquidez'),
+          ...(lots === null
+            ? []
+            : [
+                { label: 'IOF', value: <Money value={lots.iof_due} /> },
+                { label: 'IR', value: <Money value={lots.tax_due} /> },
+              ]),
+        ];
   } else {
     const noun = QUANTITY_NOUNS[resource.asset.b3_type ?? ''] ?? 'un.';
     cells = [
@@ -819,7 +904,9 @@ const KpiStrip = ({
         <p className="px-5 py-3 text-[0.8125rem] text-ink-3">{note}</p>
       )}
       {cells.length === 0 ? null : (
-        <dl className="grid grid-cols-2 lg:grid-cols-4">
+        <dl
+          className={`grid grid-cols-2 ${cells.length === 6 ? 'lg:grid-cols-6' : 'lg:grid-cols-4'}`}
+        >
           {cells.map((cell, index) => (
             <div
               key={cell.label}
@@ -963,7 +1050,7 @@ const PriceChart = ({
         date: mark.trade_date,
         value: mark.unit_price,
         color: mark.side === 'buy' ? SEMANTIC_COLORS.accent : SEMANTIC_COLORS.negative,
-        label: `${mark.side === 'buy' ? 'Compra' : 'Venda'} de ${
+        label: `${mark.side === 'buy' ? 'Aporte' : 'Resgate'} de ${
           mark.quantity
         } em ${formatShortDate(mark.trade_date)}`,
       })),
@@ -1347,7 +1434,7 @@ const percentText = (ratio: string): string => {
 /* -------------------------------------------------------------------------- */
 
 /**
- * O histórico do ativo: cada lançamento em uma linha, com filtro por tipo e as
+ * O histórico do ativo: cada movimentação em uma linha, com filtro por tipo e as
  * mesmas ações de Movimentações — editar, duplicar e excluir (com desfazer).
  * A auditoria em lote e a coluna "Efeito" continuam sendo de Movimentações
  * (T-04), que o menu do ativo abre já filtrada por ele.
@@ -1485,7 +1572,7 @@ const HistoryPanel = ({
     >
       <ConfirmDialog
         open={toDelete !== null}
-        title="Excluir lançamento?"
+        title="Excluir movimentação?"
         subject={
           toDelete === null
             ? ''
@@ -1507,8 +1594,8 @@ const HistoryPanel = ({
         search={
           <ToolbarSearch
             value={search}
-            label="Buscar lançamento"
-            placeholder="Buscar lançamento"
+            label="Buscar movimentação"
+            placeholder="Buscar movimentação"
             onChange={setSearch}
           />
         }
@@ -1528,7 +1615,7 @@ const HistoryPanel = ({
         actions={
           <ToolbarIconButton
             label="Exportar CSV"
-            icon="export"
+            icon="download"
             disabled={rows.length === 0}
             onClick={exportRows}
           />
@@ -1541,7 +1628,7 @@ const HistoryPanel = ({
           className="flex items-center justify-between gap-3 border-b border-line bg-panel-2 px-4 py-2 text-[0.8125rem]"
         >
           <span>
-            {notice.kind === 'deleted' ? 'Lançamento excluído.' : notice.message}
+            {notice.kind === 'deleted' ? 'Movimentação excluída.' : notice.message}
           </span>
           {notice.kind === 'deleted' ? (
             <Button disabled={busy} onClick={() => void undo(notice.undoId)}>
@@ -1554,12 +1641,12 @@ const HistoryPanel = ({
       {rows.length === 0 ? (
         <p className="px-4 py-8 text-[0.8125rem] text-ink-3">
           {search !== '' || kind !== null
-            ? 'Nenhum lançamento corresponde ao filtro.'
-            : 'Este papel ainda não tem lançamento.'}
+            ? 'Nenhuma movimentação corresponde ao filtro.'
+            : 'Este papel ainda não tem movimentação.'}
         </p>
       ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[46rem] text-[0.8125rem]">
+        <div>
+          <table className="w-full text-[0.8125rem]">
             <caption className="sr-only">Histórico de {title}</caption>
             <thead>
               <tr className="tabular text-label tracking-[0.06em] text-ink-3 uppercase">

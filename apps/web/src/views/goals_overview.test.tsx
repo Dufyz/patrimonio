@@ -195,6 +195,16 @@ describe('GoalsOverviewView', () => {
     expect(resumo.getByText(/faltam/)).toBeTruthy();
   });
 
+  it('OBJ-02 · a linha traz Acumulado, Falta e a barra com a marca do ritmo, sem ação de edição', () => {
+    montar();
+
+    const tabela = screen.getByRole('table', { name: /O objetivo de cada carteira/ });
+    for (const nome of ['Carteira', 'Objetivo', 'Progresso', 'Acumulado', 'Falta']) {
+      expect(within(tabela).getByRole('columnheader', { name: nome })).toBeTruthy();
+    }
+    expect(within(tabela).queryByRole('button', { name: /Editar|Excluir/ })).toBeNull();
+  });
+
   it('avisa que o aporte necessário cai quando a primeira meta fecha', () => {
     montar();
 
@@ -252,7 +262,7 @@ describe('GoalsOverviewView', () => {
     expect(onOpenPortfolio).toHaveBeenCalledWith(INVESTIMENTOS);
   });
 
-  it('escolher um cenário simula com aquele aporte, e o ritmo atual não é escolhível', async () => {
+  it('escolher um cenário simula com aquele aporte, e o ritmo atual simula mantendo o de cada carteira', async () => {
     const onChange = vi.fn();
     montar({ onChange });
 
@@ -260,10 +270,11 @@ describe('GoalsOverviewView', () => {
     await userEvent.click(within(lista).getByText(/10\.000/));
 
     expect(onChange).toHaveBeenCalledWith({ budget: '10000.00' });
-    expect(
-      (within(lista).getByText('média 12M').closest('button') as HTMLButtonElement)
-        .disabled,
-    ).toBe(true);
+    const atual = within(lista)
+      .getByText('média 12M')
+      .closest('button') as HTMLButtonElement;
+    expect(atual.title).toBe('Simular mantendo o aporte atual de cada carteira');
+    expect(atual.disabled).toBe(false);
   });
 
   it('o aporte digitado vai com vírgula normalizada, e valor inválido não simula', async () => {
@@ -372,7 +383,7 @@ describe('GoalsOverviewView', () => {
     montar({ state: { kind: 'error', error: new Error('sem rede') } });
 
     expect(screen.getByRole('alert').textContent).toMatch(/sem rede/);
-    expect(screen.getByRole('button', { name: 'Tentar de novo' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Tentar novamente' })).toBeTruthy();
   });
 
   it('carregando, anuncia o carregamento', () => {

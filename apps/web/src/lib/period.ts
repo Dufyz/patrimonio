@@ -34,15 +34,6 @@ export const DEFAULT_PERIOD: Period = { kind: 'preset', preset: '12m' };
 
 export type Range = { readonly from: DateOnly; readonly to: DateOnly };
 
-/** Os botões da barra, na ordem da prancha 03. O resto vive no calendário. */
-export const PERIOD_BUTTONS: readonly PeriodPreset[] = [
-  'mes',
-  'ytd',
-  '12m',
-  '24m',
-  'inicio',
-];
-
 export const PERIOD_LABELS: Readonly<Record<PeriodPreset, string>> = {
   mes: 'Mês',
   mes_anterior: 'Mês anterior',
@@ -117,7 +108,7 @@ export const endOfMonth = (date: DateOnly): DateOnly => {
 
 /**
  * O intervalo que o período representa hoje. `inception` é a data do primeiro
- * lançamento da carteira; sem ela, "Início" não tem como ser diferente de
+ * movimentação da carteira; sem ela, "Início" não tem como ser diferente de
  * "tudo que existe", e o começo fica no próprio hoje.
  */
 export const resolvePeriod = (
@@ -145,6 +136,19 @@ export const resolvePeriod = (
     case 'inicio':
       return { from: inception ?? today, to: today };
   }
+};
+
+/**
+ * VGR-12 · O período do Retorno × benchmarks. A janela é de 12 meses; carteira
+ * com menos de 12 meses de história usa o ano até hoje, e o rótulo diz "YTD".
+ * O período escolhido na página não muda a janela: ela é fixa.
+ */
+export const returnsPeriod = (today: DateOnly, inception: DateOnly | null): Period => {
+  const twelve: Period = { kind: 'preset', preset: '12m' };
+  if (inception === null) return twelve;
+  return inception > resolvePeriod(twelve, today, inception).from
+    ? { kind: 'preset', preset: 'ytd' }
+    : twelve;
 };
 
 /** `2026-10-06` → `06/10`. O ano só aparece quando não é o de referência. */
@@ -181,3 +185,17 @@ export const decodePeriod = (raw: string | null): Period => {
 
   return { kind: 'custom', from, to };
 };
+
+const WINDOW_LABELS: Readonly<Record<PeriodPreset, string>> = {
+  mes: 'este mês',
+  mes_anterior: 'mês anterior',
+  '3m': 'últimos 3 meses',
+  ytd: 'no ano',
+  '12m': 'últimos 12 meses',
+  '24m': 'últimos 24 meses',
+  inicio: 'desde o início',
+};
+
+/** Como o cabeçalho de um painel nomeia a janela: "últimos 12 meses", "no ano". */
+export const windowLabel = (period: Period): string =>
+  period.kind === 'preset' ? WINDOW_LABELS[period.preset] : 'período escolhido';

@@ -13,6 +13,7 @@ import { dateOnly, decimalString, uuid } from '../support/primitives.schema.js';
 import {
   assetOriginSchema,
   b3TypeSchema,
+  etfExposureSchema,
   indexerSchema,
   liquidityKindSchema,
   priceSourceSchema,
@@ -50,6 +51,7 @@ export const assetPageIdentitySchema = z.object({
   name: z.string(),
   origin: assetOriginSchema,
   b3_type: b3TypeSchema.nullable(),
+  etf_exposure: etfExposureSchema.nullable(),
   sector: z.string().nullable(),
   price_source: priceSourceSchema,
   category_id: uuid.nullable(),
@@ -69,7 +71,7 @@ export const assetPageIdentitySchema = z.object({
   liquidity_days: z.number().int().nullable(),
   tax_regime: taxRegimeSchema.nullable(),
   /** Preenchida só na caixinha: o ativo tem lotes e esta é a regra do resgate. */
-  redemption_rule: z.enum(['oldest_first', 'newest_first']).nullable(),
+  redemption_rule: z.enum(['oldest_first', 'newest_first', 'newest_without_iof']).nullable(),
   lot_term_months: z.number().int().nullable(),
 });
 
@@ -246,7 +248,7 @@ export const assetPageTransactionSchema = z.object({
 });
 
 export const assetPageTransactionsSchema = z.object({
-  /** As mais recentes. A lista inteira é Movimentações (T-04). */
+  /** As mais recentes. A lista inteira é Lançamentos (T-04). */
   recent: z.array(assetPageTransactionSchema),
   /** Quantos lançamentos existem no recorte, com o filtro de tipo aplicado. */
   total: z.number().int().nonnegative(),

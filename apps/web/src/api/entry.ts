@@ -22,13 +22,13 @@ import { request } from './client.js';
 import type { Parser } from './client.js';
 
 /**
- * T-10 · Os pedidos que os modais de lançamento fazem.
+ * T-10 · Os pedidos que os modais de movimentação fazem.
  *
  * Duas famílias, e a diferença entre elas é o que a tela nunca pode esquecer:
  * **preview** não grava nada e roda o mesmo plano que a gravação roda — por isso
  * os números do modal são os que ficam gravados —, e **salvar** grava, leva
  * `Idempotency-Key` e enfileira o recálculo. Nenhuma das duas é otimista: o
- * lançamento só aparece na tela depois que a `api` confirma.
+ * movimentação só aparece na tela depois que a `api` confirma.
  */
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -47,7 +47,7 @@ const inside = <T>(key: string, schema: Parser<T>): Parser<T> => ({
 export type SaveReceipt = {
   readonly message: string;
   readonly queued: boolean;
-  /** O lançamento gravado, quando a resposta traz um só. */
+  /** A movimentação gravada, quando a resposta traz um só. */
   readonly transaction: TransactionResource | null;
 };
 
@@ -86,11 +86,15 @@ const save = (
   method: 'POST' | 'PATCH',
   body: unknown,
   attemptKey: string,
+  ifMatch?: string,
 ): Promise<SaveReceipt> =>
   request(path, receiptParser, {
     method,
     body: JSON.stringify(body),
-    headers: { 'Idempotency-Key': attemptKey },
+    headers: {
+      'Idempotency-Key': attemptKey,
+      ...(ifMatch === undefined ? {} : { 'If-Match': ifMatch }),
+    },
   });
 
 /* -------------------------------------------------------------------------- */
@@ -146,11 +150,17 @@ export const createPayout = (
   attemptKey: string,
 ): Promise<SaveReceipt> => save('/api/transactions/payouts', 'POST', body, attemptKey);
 
+/**
+ * `ifMatch` é o `updated_at` que a tela viu: aporte e resgate com perna na
+ * conta só mudam com ele (LIV-12).
+ */
 export const updateTransaction = (
   id: string,
   body: UpdateTransactionBody,
   attemptKey: string,
-): Promise<SaveReceipt> => save(`/api/transactions/${id}`, 'PATCH', body, attemptKey);
+  ifMatch?: string,
+): Promise<SaveReceipt> =>
+  save(`/api/transactions/${id}`, 'PATCH', body, attemptKey, ifMatch);
 
 export const confirmPayout = (
   id: string,
@@ -199,7 +209,7 @@ export const applyCorporateEvent = async (
 /* -------------------------------------------------------------------------- */
 /* Leitura                                                                    */
 
-/** O lançamento que o modal de edição abre. */
+/** A movimentação que o modal de edição abre. */
 export const fetchTransaction = (
   id: string,
   signal?: AbortSignal,

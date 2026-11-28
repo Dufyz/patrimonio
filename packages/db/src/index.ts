@@ -10,6 +10,7 @@ export { createOutboxRepository } from './repositories/outbox.repository.js';
 export { createBusinessDayRepository } from './repositories/business_day.repository.js';
 export { createPortfolioRepository } from './repositories/portfolio.repository.js';
 export { createInstitutionRepository } from './repositories/institution.repository.js';
+export { createFinanceRepository } from './repositories/finance.repository.js';
 export { createCategoryRepository } from './repositories/category.repository.js';
 export { createInstrumentCatalogRepository } from './repositories/instrument_catalog.repository.js';
 export { createAssetRepository } from './repositories/asset.repository.js';
@@ -29,6 +30,8 @@ export { createPriceRepository } from './repositories/price.repository.js';
 export { createOverviewRepository } from './repositories/overview.repository.js';
 export { createAllocationRepository } from './repositories/allocation.repository.js';
 export { createGoalRepository } from './repositories/goal.repository.js';
+export { createProjectionPlanRepository } from './repositories/projection_plan.repository.js';
+export { createBackupLogRepository } from './repositories/backup_log.repository.js';
 export { createSettingsRepository } from './repositories/settings.repository.js';
 export { createPerformanceRepository } from './repositories/performance.repository.js';
 export { createMarketIngestionRepository } from './repositories/market_ingestion.repository.js';
@@ -52,6 +55,11 @@ export { loadBusinessDays } from './seeds/load_business_days.js';
 export { loadInstitutions } from './seeds/load_institutions.js';
 export { fetchInstitutionNames } from './seeds/fetch_institutions.js';
 export { removeDemoData } from './seeds/remove_demo.js';
-export { loadFinanceDemo, removeFinanceDemo } from './seeds/finance_demo.js';
+export {
+  loadFinanceDemo,
+  readFinanceDemo,
+  removeFinanceDemo,
+  withUuids,
+} from './seeds/finance_demo.js';
 export type { RemovedDemo } from './seeds/remove_demo.js';
 export { calendarFromSeed } from './seeds/business_days.js';

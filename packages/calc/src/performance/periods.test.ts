@@ -92,7 +92,13 @@ describe('o retorno acumulado da carteira', () => {
     const [base, ...rest] = quotaPoints;
     if (base === undefined) throw new Error('fixture vazia');
 
-    expect(cumulativeReturns(rest, base)).toEqual(['5.00', '10.00', '11.10', '15.00', '21.00']);
+    expect(cumulativeReturns(rest, base)).toEqual([
+      '5.00',
+      '10.00',
+      '11.10',
+      '15.00',
+      '21.00',
+    ]);
   });
 });
 

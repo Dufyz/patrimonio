@@ -57,7 +57,7 @@ describe('cabeçalho de visão geral', () => {
     expect(screen.getByText('dois preços de 03/10')).toBeVisible();
   });
 
-  it('carteira sem lançamento troca o gráfico pelo convite, na mesma altura', () => {
+  it('carteira sem movimentação troca o gráfico pelo convite, na mesma altura', () => {
     header({
       principal: '0',
       change: undefined,

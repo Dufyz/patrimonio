@@ -1,4 +1,5 @@
 import type {
+  BackupFileRow,
   SettingsArchivedPortfolioRow,
   SettingsBackupRow,
   SettingsPortfolioRow,
@@ -39,6 +40,8 @@ const parsePortfolio = (row: Row): SettingsPortfolioRow => ({
   goal: asStringOrNull(row, 'goal'),
   transactions: asInteger(row, 'transactions'),
   assets: asInteger(row, 'assets'),
+  value: asStringOrNull(row, 'value'),
+  updated_at: asString(row, 'updated_at'),
 });
 
 const parseArchived = (row: Row): SettingsArchivedPortfolioRow => ({
@@ -47,7 +50,21 @@ const parseArchived = (row: Row): SettingsArchivedPortfolioRow => ({
   archived_on: asDateOnly(row, 'archived_on'),
 });
 
-const parseBackup = (row: Row | undefined): SettingsBackupRow => ({
+const parseFile = (row: Row): BackupFileRow => ({
+  name: asString(row, 'name'),
+  taken_on: asDateOnly(row, 'taken_on'),
+  manual: asBoolean(row, 'manual'),
+  bytes: asInteger(row, 'bytes'),
+  schema_version: asStringOrNull(row, 'schema_version'),
+  entries: row['entries'] === null ? null : asInteger(row, 'entries'),
+  portfolios: row['portfolios'] === null ? null : asInteger(row, 'portfolios'),
+});
+
+const parseBackup = (
+  row: Row | undefined,
+  files: readonly BackupFileRow[],
+): SettingsBackupRow => ({
+  files,
   last_success_at: row === undefined ? null : asIsoStringOrNull(row, 'last_success_at'),
   last_failure_at: row === undefined ? null : asIsoStringOrNull(row, 'last_failure_at'),
   last_failure_error:
@@ -60,7 +77,7 @@ export const createSettingsRepository = (sql: Connection): SettingsRepository =>
     try {
       const [row] = await sql<Row[]>`
         WITH open_portfolio AS (
-          SELECT p.id, p.name, p.benchmark, p.sort_order
+          SELECT p.id, p.name, p.benchmark, p.sort_order, p.updated_at
             FROM portfolio p
            WHERE p.archived_at IS NULL
         ),
@@ -86,7 +103,18 @@ export const createSettingsRepository = (sql: Connection): SettingsRepository =>
                         WHERE g.portfolio_id = p.id AND g.closed_at IS NULL
                      ),
                      'transactions', COALESCE(c.transactions, 0),
-                     'assets', COALESCE(c.assets, 0)
+                     'assets', COALESCE(c.assets, 0),
+                     'value', (
+                       SELECT d.total_value::TEXT
+                         FROM portfolio_daily d
+                        WHERE d.portfolio_id = p.id
+                        ORDER BY d.position_date DESC
+                        LIMIT 1
+                     ),
+                     'updated_at', TO_CHAR(
+                       p.updated_at AT TIME ZONE 'UTC',
+                       'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'
+                     )
                    ) ORDER BY p.sort_order, LOWER(p.name)
                  ), '[]'::JSONB) AS value
             FROM open_portfolio p
@@ -136,7 +164,19 @@ export const createSettingsRepository = (sql: Connection): SettingsRepository =>
         )
         SELECT (SELECT value FROM portfolio_json) AS portfolios,
                (SELECT value FROM archived_json) AS archived_portfolios,
-               (SELECT TO_JSONB(b) FROM backup_row b) AS backup
+               (SELECT TO_JSONB(b) FROM backup_row b) AS backup,
+               (SELECT COALESCE(JSONB_AGG(
+                         JSONB_BUILD_OBJECT(
+                           'name', f.name,
+                           'taken_on', f.taken_on,
+                           'manual', f.manual,
+                           'bytes', f.bytes,
+                           'schema_version', f.schema_version,
+                           'entries', f.entries,
+                           'portfolios', f.portfolios
+                         ) ORDER BY f.taken_on DESC, f.created_at DESC
+                       ), '[]'::JSONB)
+                  FROM backup_file f) AS backup_files
       `;
 
       if (row === undefined) {
@@ -152,6 +192,7 @@ export const createSettingsRepository = (sql: Connection): SettingsRepository =>
           typeof row['backup'] === 'object' && row['backup'] !== null
             ? (row['backup'] as Row)
             : undefined,
+          asRows(row['backup_files']).map(parseFile),
         ),
       });
     } catch (error) {
@@ -167,6 +208,7 @@ export const createSettingsRepository = (sql: Connection): SettingsRepository =>
         SELECT JSON_BUILD_OBJECT(
           'exported_at', NOW(),
           'format', 'patrimonio-export-v1',
+          'schema_version', (SELECT LPAD(COUNT(*)::TEXT, 3, '0') FROM schema_migrations),
           'tables', JSON_BUILD_OBJECT(
             'institution', (SELECT COALESCE(JSON_AGG(t ORDER BY t.created_at), '[]'::JSON) FROM institution t),
             'category', (SELECT COALESCE(JSON_AGG(t), '[]'::JSON) FROM category t),
@@ -179,7 +221,18 @@ export const createSettingsRepository = (sql: Connection): SettingsRepository =>
             'announced_payout', (SELECT COALESCE(JSON_AGG(t), '[]'::JSON) FROM announced_payout t),
             'corporate_event', (SELECT COALESCE(JSON_AGG(t ORDER BY t.record_date), '[]'::JSON) FROM corporate_event t),
             'payout_dismissal', (SELECT COALESCE(JSON_AGG(t), '[]'::JSON) FROM payout_dismissal t),
-            'custody_transfer', (SELECT COALESCE(JSON_AGG(t ORDER BY t.transfer_date, t.created_at), '[]'::JSON) FROM custody_transfer t)
+            'custody_transfer', (SELECT COALESCE(JSON_AGG(t ORDER BY t.transfer_date, t.created_at), '[]'::JSON) FROM custody_transfer t),
+            'projection_rule', (SELECT COALESCE(JSON_AGG(t ORDER BY t.created_at), '[]'::JSON) FROM projection_rule t),
+            'fin_category', (SELECT COALESCE(JSON_AGG(t ORDER BY t.created_at), '[]'::JSON) FROM fin_category t),
+            'fin_account', (SELECT COALESCE(JSON_AGG(t ORDER BY t.created_at), '[]'::JSON) FROM fin_account t),
+            'fin_card', (SELECT COALESCE(JSON_AGG(t ORDER BY t.created_at), '[]'::JSON) FROM fin_card t),
+            'fin_recurring', (SELECT COALESCE(JSON_AGG(t ORDER BY t.created_at), '[]'::JSON) FROM fin_recurring t),
+            'fin_recurring_skip', (SELECT COALESCE(JSON_AGG(t), '[]'::JSON) FROM fin_recurring_skip t),
+            'fin_entry', (SELECT COALESCE(JSON_AGG(t ORDER BY t.date, t.created_at), '[]'::JSON) FROM fin_entry t),
+            'fin_entry_payment', (SELECT COALESCE(JSON_AGG(t), '[]'::JSON) FROM fin_entry_payment t),
+            'fin_movement', (SELECT COALESCE(JSON_AGG(t ORDER BY t.date, t.created_at), '[]'::JSON) FROM fin_movement t),
+            'fin_card_item', (SELECT COALESCE(JSON_AGG(t ORDER BY t.created_at), '[]'::JSON) FROM fin_card_item t),
+            'fin_invoice_payment', (SELECT COALESCE(JSON_AGG(t ORDER BY t.created_at), '[]'::JSON) FROM fin_invoice_payment t)
           )
         )::TEXT AS document
       `;
@@ -197,6 +250,17 @@ export const createSettingsRepository = (sql: Connection): SettingsRepository =>
       // A carteira leva junto, por cascata, estratégia, objetivos, posições,
       // patrimônio diário, resultado realizado, descartes e desfazer.
       const transactions = await sql`DELETE FROM transaction RETURNING 1`;
+      // Finanças: dos filhos para os pais. Pagamentos, saltos e itens saem junto do
+      // lançamento ou do cartão por cascata; o que restringe é apagado antes.
+      await sql`DELETE FROM fin_invoice_payment`;
+      await sql`DELETE FROM fin_card_item`;
+      await sql`DELETE FROM fin_movement`;
+      await sql`DELETE FROM fin_entry`;
+      await sql`DELETE FROM fin_recurring`;
+      await sql`DELETE FROM fin_card`;
+      await sql`DELETE FROM fin_account`;
+      await sql`DELETE FROM fin_category`;
+      await sql`DELETE FROM fin_idempotency`;
       await sql`DELETE FROM announced_payout`;
       await sql`DELETE FROM manual_price`;
       const portfolios = await sql`DELETE FROM portfolio RETURNING 1`;

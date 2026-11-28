@@ -27,6 +27,8 @@ export type ListPositionsInput = {
   readonly search: string | null;
   readonly categoryIds: readonly string[];
   readonly institutionIds: readonly string[];
+  /** Só as posições sem cotação do dia; ausente não filtra. */
+  readonly withoutQuote?: boolean;
 };
 
 export type ListPositionsDeps = {
@@ -98,6 +100,7 @@ export const listPositions = (deps: ListPositionsDeps) =>
       search: input.search,
       categoryIds: input.categoryIds,
       institutionIds: input.institutionIds,
+      withoutQuote: input.withoutQuote === true,
     });
 
     const subtotals = new Map<string, Summary>();
@@ -135,12 +138,24 @@ export const listPositions = (deps: ListPositionsDeps) =>
       };
     });
 
+    const consolidated = view.header.as_of !== null;
+
     return {
+      status: consolidated ? ('consolidada' as const) : ('sem_consolidacao' as const),
       as_of: view.header.as_of,
       computed_at: view.header.computed_at,
       group_by: input.groupBy,
       groups,
-      total,
+      total: consolidated
+        ? total
+        : {
+            count: 0,
+            value: null,
+            cost_basis: null,
+            open_result: null,
+            open_result_ratio: null,
+            weight: null,
+          },
       day_change_ratio: view.header.day_change_ratio,
       return_12m_ratio: view.header.return_12m_ratio,
       payouts_12m: view.header.payouts_12m,

@@ -6,6 +6,7 @@ import type {
 import { useEffect, useMemo, useState } from 'react';
 
 import { fetchAllocation, putStrategy } from '../api/allocation.js';
+import { ApiError } from '../api/client.js';
 import { Money, MoneyChange, Percent, Points } from '../components/number.js';
 import { Modal } from '../components/overlay.js';
 import { KeepPrevious } from '../components/pending.js';
@@ -16,7 +17,7 @@ import {
   SkeletonRegion,
   SkeletonTable,
 } from '../components/skeleton.js';
-import { Button, IconButton, Kbd, Label, Panel } from '../components/primitives.js';
+import { Button, IconButton, Kbd, Panel } from '../components/primitives.js';
 import { formatDate, percentAsRatio } from '../lib/overview.js';
 import {
   EMPTY_DRAFT,
@@ -94,47 +95,29 @@ const LoadedStrategy = ({
     <StrategyView
       resource={resource}
       onSave={async (body) => {
-        await putStrategy(portfolioId, body);
+        // A estratégia grava com a versão que a tela viu: se mudou, o servidor
+        // recusa (409) e a tela mostra o estado atual.
+        const version =
+          resource.state.kind === 'ready'
+            ? resource.state.value.rules.version
+            : undefined;
+        try {
+          await putStrategy(portfolioId, body, version);
+        } catch (error) {
+          if (error instanceof ApiError && error.status === 409) {
+            resource.reload();
+            throw new Error(
+              'A estratégia mudou desde que você a abriu. Mostrando o estado atual: confira os alvos e salve de novo.',
+            );
+          }
+          throw error;
+        }
         resource.reload();
       }}
       onPlan={async (amount) =>
         (await fetchAllocation({ portfolioId, contribution: amount })).contribution
       }
     />
-  );
-};
-
-/* -------------------------------------------------------------------------- */
-/* Regras                                                                      */
-
-const Rules = ({
-  rules,
-}: {
-  readonly rules: AllocationResource['rules'];
-}): React.ReactElement => {
-  const tolerance = inputText(fromPercent(rules.tolerance_pp));
-
-  return (
-    <Panel title="Regras da estratégia">
-      <div className="grid grid-cols-1 md:grid-cols-2">
-        <div className="flex flex-col gap-1 border-line p-4">
-          <Label>Tolerância</Label>
-          <span className="tabular text-base font-semibold">{`± ${tolerance} pp`}</span>
-          <p className="text-[0.8125rem] text-ink-2">
-            Acima disso a classe entra em Requer atenção.
-          </p>
-        </div>
-        <div className="flex flex-col gap-1 border-line p-4 md:border-l">
-          <Label>Benchmark</Label>
-          <span className="tabular text-base font-semibold">
-            {rules.benchmark?.name ?? 'Sem benchmark'}
-          </span>
-          <p className="text-[0.8125rem] text-ink-2">
-            Usado na Visão geral quando esta carteira está selecionada.
-          </p>
-        </div>
-      </div>
-    </Panel>
   );
 };
 
@@ -841,8 +824,6 @@ export const StrategyView = ({
           </Button>
         </div>
       </header>
-
-      <Rules rules={value.rules} />
 
       {value.reference_date === null ? (
         <section className="rounded-panel border border-line bg-panel p-8 text-center">

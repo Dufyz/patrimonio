@@ -40,22 +40,30 @@ import { EntrySummary } from '../views/entry/wizard.js';
 import { useShortcuts } from './shortcuts.js';
 
 /**
- * T-10 · Quem abre os modais de lançamento.
+ * T-10 · Quem abre os modais de movimentação.
  *
  * Um provedor só, no alto da área de trabalho, porque "Lançar" existe em quatro
  * lugares (cabeçalho de Posições, página do ativo, extrato, paleta) e o atalho
  * `N` em todos. Cada tela pede `openEntry(...)` e não sabe nada de formulário.
  *
  * `version` sobe a cada gravação confirmada pela `api`: as telas que listam
- * posições e lançamentos releem quando ele muda. Não há atualização otimista —
+ * posições e movimentações releem quando ele muda. Não há atualização otimista —
  * o número novo só aparece depois que o recálculo, que é da `api`, o produz.
  */
 
 export type OpenEntryRequest = {
   readonly tab?: EntryTab;
+  /**
+   * Uma receita ou despesa que vira esta movimentação de investimento: depois de
+   * gravar, a original é excluída (trocar o tipo ao editar).
+   */
+  readonly replaces?: { readonly label: string; readonly remove: () => Promise<unknown> };
   readonly asset?: PickedAsset | null;
   readonly portfolioId?: string | null;
-  readonly seed?: Pick<TradeSeed, 'quantity' | 'price' | 'fees'>;
+  readonly seed?: Pick<TradeSeed, 'quantity' | 'price' | 'fees'> & {
+    /** Provento: o total bruto digitado na busca (NAV-10). */
+    readonly amount?: string;
+  };
 };
 
 export type EntryStep = 'pick' | 'fill';
@@ -64,7 +72,7 @@ export type EntryApi = {
   readonly openEntry: (request?: OpenEntryRequest) => void;
   readonly openEdit: (transactionId: string, assetLabel?: string) => void;
   readonly openConfirmPayout: (transactionId: string, assetLabel?: string) => void;
-  /** Sobe a cada gravação: as telas que mostram lançamentos releem com ele. */
+  /** Sobe a cada gravação: as telas que mostram movimentações releem com ele. */
   readonly version: number;
 };
 
@@ -96,6 +104,14 @@ type Reference =
   | { readonly status: 'ready'; readonly reference: EntryReference };
 
 const NOTICE_MS = 8000;
+
+/** O tipo da movimentação, abaixo do título. */
+const TAB_SUBTITLE: Readonly<Record<EntryTab, string>> = {
+  buy: 'Aporte',
+  sell: 'Resgate',
+  payout: 'Provento',
+  event: 'Evento',
+};
 
 export const EntryProvider = ({
   scopePortfolioId,
@@ -181,6 +197,13 @@ export const EntryProvider = ({
       writeRaw(browserStorage(), LAST_INSTITUTION_KEY, institutionId);
     }
     setVersion((current) => current + 1);
+    // O recálculo roda na fila: a tela relê de novo quando ele costuma terminar,
+    // para os números novos aparecerem sem recarregar a página.
+    if (receipt.queued) {
+      for (const delay of [1500, 4000, 9000]) {
+        setTimeout(() => setVersion((current) => current + 1), delay);
+      }
+    }
     setNotice({
       kind: 'saved',
       message: receipt.queued
@@ -208,7 +231,16 @@ export const EntryProvider = ({
     setVersion((current) => current + 1);
   };
 
-  const shortcuts = useMemo(() => ({ new_transaction: () => openEntry() }), [openEntry]);
+  // `N` abre a movimentação só nas telas de Investimentos; as de Finanças têm o
+  // próprio botão principal (e o próprio `N`) no cabeçalho.
+  const shortcuts = useMemo(
+    () => ({
+      new_transaction: () => {
+        if (globalThis.location.pathname.startsWith('/carteiras')) openEntry();
+      },
+    }),
+    [openEntry],
+  );
   useShortcuts(shortcuts);
 
   const api = useMemo<EntryApi>(
@@ -218,10 +250,16 @@ export const EntryProvider = ({
 
   const title =
     dialog?.kind === 'edit'
-      ? 'Editar lançamento'
+      ? 'Editar movimentação'
       : dialog?.kind === 'confirm'
         ? 'Confirmar recebimento'
-        : 'Cadastrar transação';
+        : 'Nova movimentação';
+  const entrySubtitle =
+    dialog?.kind === 'entry'
+      ? dialog.request.replaces === undefined
+        ? TAB_SUBTITLE[dialog.tab]
+        : `${TAB_SUBTITLE[dialog.tab]} · substitui ${dialog.request.replaces.label}`
+      : undefined;
 
   return (
     <EntryContext.Provider value={api}>
@@ -235,7 +273,7 @@ export const EntryProvider = ({
         guard
         title={title}
         {...(dialog?.kind === 'entry'
-          ? { aside: <StepIndicator step={step} /> }
+          ? { aside: <StepIndicator step={step} />, subtitle: entrySubtitle }
           : dialog?.label === undefined
             ? {}
             : { subtitle: dialog.label })}
@@ -282,7 +320,7 @@ export const EntryProvider = ({
           />
         ) : (
           <EntryForms
-            // Nova abertura, novo formulário: nada do lançamento anterior sobra.
+            // Nova abertura, novo formulário: nada da movimentação anterior sobra.
             key={opened}
             tab={dialog.tab}
             step={step}
@@ -293,6 +331,19 @@ export const EntryProvider = ({
             {...(search === undefined ? {} : { search })}
             onTab={(tab) => setDialog({ ...dialog, tab })}
             onSaved={(receipt, again, institutionId) => {
+              const replaces = dialog.request.replaces;
+              if (replaces !== undefined) {
+                // A original só sai depois que a nova gravou: nada se perde se falhar.
+                void replaces
+                  .remove()
+                  .then(() => setVersion((current) => current + 1))
+                  .catch(() =>
+                    setNotice({
+                      kind: 'saved',
+                      message: `A movimentação foi gravada, mas ${replaces.label} não foi excluída. Exclua pela lista.`,
+                    }),
+                  );
+              }
               saved(receipt, institutionId);
               // "Salvar e novo": o formulário se limpa sozinho e o modal continua.
               if (!again) close();
@@ -307,7 +358,9 @@ export const EntryProvider = ({
           role="status"
           className="fixed right-6 bottom-6 z-50 flex max-w-md items-center gap-3 rounded-panel border border-line bg-panel px-4 py-3 text-sm shadow-lg"
         >
-          <span>{notice.kind === 'saved' ? notice.message : 'Lançamento excluído.'}</span>
+          <span>
+            {notice.kind === 'saved' ? notice.message : 'Movimentação excluída.'}
+          </span>
           {notice.kind === 'deleted' ? (
             <Button onClick={() => void undo(notice.undoId)}>Desfazer</Button>
           ) : null}
@@ -377,7 +430,7 @@ export const EntryForms = ({
       <FieldLabel>Operação</FieldLabel>
       <div className="max-w-full overflow-x-auto">
         <Segmented
-          label="Tipo de lançamento"
+          label="Tipo de movimentação"
           options={ENTRY_TABS.map((item) => ({
             value: item.id,
             label: item.label,
@@ -469,7 +522,15 @@ export const EntryForms = ({
       ) : tab === 'payout' ? (
         <PayoutFormView
           reference={reference}
-          seed={{ asset, portfolioId, institutionId, date: today }}
+          seed={{
+            asset,
+            portfolioId,
+            institutionId,
+            date: today,
+            ...(request.seed?.amount === undefined
+              ? {}
+              : { amount: request.seed.amount }),
+          }}
           {...searchProps}
           wizard={wizard}
           onSaved={onSaved}

@@ -147,7 +147,23 @@ export const createPortfolioRepository = (sql: Connection): PortfolioRepository 
     }
   },
 
-  /** Uma consulta para as duas contagens: é o que a tela de exclusão mostra. */
+  reorder: async (ids: readonly string[]) => {
+    try {
+      const rows = await sql<{ id: string }[]>`
+        UPDATE portfolio SET sort_order = ordered.position
+          FROM (
+            SELECT id, (ordinality - 1)::INT AS position
+              FROM unnest(${ids as string[]}::UUID[]) WITH ORDINALITY AS t (id, ordinality)
+          ) AS ordered
+         WHERE portfolio.id = ordered.id
+         RETURNING portfolio.id
+      `;
+      return success(rows.length);
+    } catch (error) {
+      return failure(getRepositoryError(error));
+    }
+  },
+
   contentSummary: async (id: string) => {
     try {
       const rows = await sql<{ transactions: string; assets: string }[]>`
@@ -254,6 +270,24 @@ export const createPortfolioRepository = (sql: Connection): PortfolioRepository 
    * Apagar e regravar na mesma transação é seguro porque o trigger que exige
    * soma 100 é diferido: ele roda no commit, com o alvo inteiro no lugar.
    */
+  setTolerance: async (id: string, tolerancePp: string) => {
+    try {
+      await sql`UPDATE portfolio SET strategy_tolerance_pp = ${tolerancePp}::NUMERIC WHERE id = ${id}`;
+      return success(undefined);
+    } catch (error) {
+      return failure(getRepositoryError(error));
+    }
+  },
+
+  touch: async (id: string) => {
+    try {
+      await sql`UPDATE portfolio SET updated_at = NOW() WHERE id = ${id}`;
+      return success(undefined);
+    } catch (error) {
+      return failure(getRepositoryError(error));
+    }
+  },
+
   replaceTargets: async (
     portfolioId: string,
     targets: readonly StrategyTargetWrite[],

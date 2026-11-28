@@ -10,7 +10,7 @@ import { sourceName } from './sources.js';
 import type { Entry, FinanceData } from './types.js';
 
 /**
- * Lançamentos: a leitura do livro (FIN-301 a FIN-311).
+ * Movimentações: a leitura do livro (FIN-301 a FIN-311).
  *
  * Funções puras sobre `FinanceData`. O histórico (`historical`) nunca aparece
  * aqui — ele só alimenta as médias por categoria. Só o lançado conta em totais

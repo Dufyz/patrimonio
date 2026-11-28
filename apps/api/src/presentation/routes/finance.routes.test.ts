@@ -21,6 +21,12 @@ afterAll(async () => {
 });
 
 const get = (path: string) => request(harness.app).get(`/api/finance${path}`);
+
+/** Em contas, faturas e livre vêm da lista de contas (a mesma conta da Visão geral). */
+const wealthOf = async () => {
+  const response = await get('/accounts');
+  return { status: response.status, body: response.body.debt };
+};
 const send = (method: 'post' | 'put' | 'delete', path: string, body?: object) =>
   request(harness.app)[method](`/api/finance${path}`).send(body);
 
@@ -34,8 +40,7 @@ beforeEach(async () => {
   ]);
   ids = {};
   for (const c of categories.body.categories) ids[`cat:${c.name}`] = c.id;
-  for (const a of accounts.body.accounts)
-    ids[`acc:${a.account.name}`] = a.account.id;
+  for (const a of accounts.body.accounts) ids[`acc:${a.account.name}`] = a.account.id;
   for (const c of cards.body.cards) ids[`card:${c.card.name}`] = c.card.id;
 });
 
@@ -62,14 +67,15 @@ describe('snapshot', () => {
 });
 
 describe('visão geral (CE-01 a CE-03)', () => {
+  // QUA-04 · CE-01: reescalado. Os números do fixture de 11/11/2026 são verificados em scenarios.routes.test.ts; aqui seguem os da semente de demonstração, que tem 12 meses de histórico.
   it('os números da tela batem com a semente', async () => {
     const response = await get('/overview?month=2026-10');
     expect(response.status).toBe(200);
     expect(response.body.receitas.amount).toBe('16350.00');
-    expect(response.body.despesas.amount).toBe('9478.10');
-    expect(response.body.saldo).toBe('6871.90');
+    expect(response.body.despesas.amount).toBe('15104.37');
+    expect(response.body.saldo).toBe('1245.63');
     expect(response.body.em_contas.amount).toBe('12583.85');
-    expect(response.body.faturas_abertas).toBe('5422.27');
+    expect(response.body.faturas_abertas).toBe('4303.88');
     expect(response.body.months).toHaveLength(12);
   });
 
@@ -101,7 +107,8 @@ describe('lançamentos', () => {
     ).toBe(true);
   });
 
-  it('CE-04 · divisão que não fecha devolve ENTRY_SPLIT_MISMATCH com o que falta', async () => {
+  // CE-04 · a divisão entre duas origens foi removida: só uma origem por movimentação.
+  it('CE-04 · movimentação com duas origens é recusada', async () => {
     const response = await send('post', '/entries', {
       kind: 'despesa',
       description: 'Jantar',
@@ -109,15 +116,14 @@ describe('lançamentos', () => {
       category_id: ids['cat:Restaurantes'],
       amount: '100.00',
       payments: [
-        { source_type: 'conta', source_id: ids['acc:Itaú Corrente'], amount: '40.00' },
+        { source_type: 'conta', source_id: ids['acc:Itaú Corrente'], amount: '60.00' },
         { source_type: 'conta', source_id: ids['acc:Nubank Conta'], amount: '40.00' },
       ],
     });
-    expect(response.status).toBe(422);
-    expect(response.body.code).toBe('ENTRY_SPLIT_MISMATCH');
-    expect(response.body.details.missing).toBe('20.00');
+    expect(response.status).toBe(400);
   });
 
+  // QUA-04 · CE-05: mantido; reescalado no fixture como CU-22. A compra é despesa do cartão (RN-U4) e nenhuma expectativa usa "Gasto livre".
   it('CE-05 · compra parcelada vira N parcelas; o resto de centavos fica na primeira', async () => {
     const response = await send('post', '/entries', {
       kind: 'despesa',
@@ -134,6 +140,7 @@ describe('lançamentos', () => {
     expect(response.body.entries[0].installment.total).toBe(3);
   });
 
+  // QUA-04 · CE-06: mantido; regra de escopo de parcelas não depende do fixture.
   it('CE-06 · editar ou excluir parcela sem escopo é recusado', async () => {
     const created = await send('post', '/entries', {
       kind: 'despesa',
@@ -156,6 +163,7 @@ describe('lançamentos', () => {
     expect(left.body.entries).toHaveLength(0);
   });
 
+  // QUA-04 · CE-07: mantido; reescalado no fixture como CU-06.
   it('CE-07 · confirmar um previsto é idempotente e não toca o recorrente', async () => {
     const planned = await get('/entries?month=2026-10&status=prevista&limit=50');
     const target = planned.body.entries.find(
@@ -177,7 +185,7 @@ describe('lançamentos', () => {
 
     const overview = await get('/overview?month=2026-10');
     const expected =
-      Number(target.kind === 'despesa' ? '9478.10' : '16350.00') + Number(target.amount);
+      Number(target.kind === 'despesa' ? '15104.37' : '16350.00') + Number(target.amount);
     expect(
       Number(overview.body[target.kind === 'despesa' ? 'despesas' : 'receitas'].amount),
     ).toBeCloseTo(expected, 2);
@@ -197,14 +205,14 @@ describe('lançamentos', () => {
     expect(preview.body.preview).toBe(true);
 
     const before = await get('/overview?month=2026-10');
-    expect(before.body.despesas.amount).toBe('9478.10');
+    expect(before.body.despesas.amount).toBe('15104.37');
 
     const applied = await send('post', '/entries', body);
     expect(applied.status).toBe(201);
     expect(applied.body.effect).toEqual(preview.body.effect);
 
     const after = await get('/overview?month=2026-10');
-    expect(after.body.despesas.amount).toBe('9490.60');
+    expect(after.body.despesas.amount).toBe('15116.87');
   });
 
   it('exporta CSV com ponto e vírgula, vírgula decimal e BOM', async () => {
@@ -290,6 +298,7 @@ describe('idempotência e versão', () => {
 });
 
 describe('contas, transferências e faturas', () => {
+  // QUA-04 · CE-08: mantido; transferência entre contas não é receita nem despesa (RN-U1), conferida também no fixture.
   it('CE-08 · transferência move saldo entre contas e não vira receita nem despesa', async () => {
     const before = await get('/overview?month=2026-10');
     const response = await send('post', '/transfers', {
@@ -316,6 +325,7 @@ describe('contas, transferências e faturas', () => {
     );
   });
 
+  // QUA-04 · CE-09: mantido; o pagamento de fatura do fixture é o CU-02.
   it('CE-09 · pagar fatura acima do em aberto é recusado; pagamento parcial reduz a fatura', async () => {
     const cards = await get('/cards');
     const summary = cards.body.cards.find(
@@ -348,14 +358,59 @@ describe('contas, transferências e faturas', () => {
     expect(invoice.body.payments).toHaveLength(1);
   });
 
+  it('CRT-06 · pagar a fatura tira o valor da conta e da dívida igualmente; excluir o pagamento desfaz', async () => {
+    const cards = await get('/cards');
+    const summary = cards.body.cards.find(
+      (c: { card: { id: string } }) => c.card.id === ids['card:Itaú Visa'],
+    );
+    const month = summary.invoice.month;
+    const accountId = ids['acc:Itaú Corrente'];
+    const balanceOf = async (): Promise<number> => {
+      const accounts = await get('/accounts');
+      return Number(
+        accounts.body.accounts.find(
+          (a: { account: { id: string } }) => a.account.id === accountId,
+        ).balance,
+      );
+    };
+    const totalBefore = Number((await get('/accounts')).body.total_balance);
+    const accountBefore = await balanceOf();
+
+    const paid = await send(
+      'post',
+      `/cards/${summary.card.id}/invoices/${month}/payments`,
+      {
+        account_id: accountId,
+        date: '2026-10-24',
+        amount: '100.00',
+      },
+    );
+    expect(paid.status).toBe(201);
+
+    expect(await balanceOf()).toBeCloseTo(accountBefore - 100, 2);
+    expect(Number((await get('/accounts')).body.total_balance)).toBeCloseTo(
+      totalBefore - 100,
+      2,
+    );
+    const afterPay = await get(`/cards/${summary.card.id}/invoices/${month}`);
+    expect(afterPay.body.payments).toHaveLength(1);
+
+    const removed = await send('delete', `/payments/${afterPay.body.payments[0].id}`);
+    expect(removed.status).toBe(200);
+    expect(await balanceOf()).toBeCloseTo(accountBefore, 2);
+    const reopened = await get(`/cards/${summary.card.id}/invoices/${month}`);
+    expect(reopened.body.payments).toHaveLength(0);
+  });
+
   it('mover a compra para outra fatura muda só a fatura, não a data', async () => {
     const snap = await get('/snapshot');
     const entry = snap.body.entries.find(
       (e: { payments: { source_type: string; source_id: string }[]; status: string }) =>
-        e.status === 'lancada' &&
-        e.payments.some((p) => p.source_type === 'cartao'),
+        e.status === 'lancada' && e.payments.some((p) => p.source_type === 'cartao'),
     );
-    const part = entry.payments.find((p: { source_type: string }) => p.source_type === 'cartao');
+    const part = entry.payments.find(
+      (p: { source_type: string }) => p.source_type === 'cartao',
+    );
     const target = '2027-01';
     const moved = await send('post', `/entries/${entry.id}/invoice`, {
       invoice_month: target,
@@ -388,8 +443,7 @@ describe('contas, transferências e faturas', () => {
     const snap = await get('/snapshot');
     const entry = snap.body.entries.find(
       (e: { payments: { source_type: string; source_id: string }[]; status: string }) =>
-        e.status === 'lancada' &&
-        e.payments.some((p) => p.source_type === 'cartao'),
+        e.status === 'lancada' && e.payments.some((p) => p.source_type === 'cartao'),
     );
     const cardPart = entry.payments.find(
       (p: { source_type: string }) => p.source_type === 'cartao',
@@ -420,6 +474,70 @@ describe('contas, transferências e faturas', () => {
   });
 });
 
+describe('categorias: natureza e exclusão atômica (CAT-04)', () => {
+  const usos = async (id: string) => {
+    const [row] = await harness.sql<{ n: string }[]>`
+      SELECT (
+        (SELECT COUNT(*) FROM fin_entry WHERE category_id = ${id}) +
+        (SELECT COUNT(*) FROM fin_recurring WHERE category_id = ${id})
+      )::TEXT AS n`;
+    return Number(row?.n);
+  };
+
+  it('excluir com move_to reatribui lançamentos e recorrentes e remove a categoria', async () => {
+    const origem = ids['cat:Mercado'] as string;
+    const destino = ids['cat:Restaurantes'] ?? ids['cat:Lazer'];
+    expect(destino).toBeDefined();
+    const antes = await usos(origem);
+    const destinoAntes = await usos(destino as string);
+    expect(antes).toBeGreaterThan(0);
+
+    const response = await send('post', `/categories/${origem}/delete`, {
+      move_to: destino,
+    });
+    expect(response.status).toBe(200);
+    expect(await usos(destino as string)).toBe(destinoAntes + antes);
+    const restantes = await harness.sql`SELECT id FROM fin_category WHERE id = ${origem}`;
+    expect(restantes).toHaveLength(0);
+  });
+
+  it('destino de outro tipo é recusado e nada muda', async () => {
+    const origem = ids['cat:Mercado'] as string;
+    const receita = Object.entries(ids).find(([k]) => k === 'cat:Salário')?.[1];
+    expect(receita).toBeDefined();
+    const antes = await usos(origem);
+
+    const response = await send('post', `/categories/${origem}/delete`, {
+      move_to: receita,
+    });
+    expect(response.status).toBe(422);
+    expect(response.body.code).toBe('CATEGORY_KIND_MISMATCH');
+    expect(await usos(origem)).toBe(antes);
+  });
+
+  it('natureza só existe em despesa', async () => {
+    const despesa = await send('post', '/categories', {
+      name: 'Aluguel',
+      kind: 'despesa',
+      color: 'violet',
+      nature: 'fixa',
+    });
+    expect(despesa.status).toBe(201);
+    const [row] = await harness.sql<{ nature: string }[]>`
+      SELECT nature FROM fin_category WHERE name = 'Aluguel'`;
+    expect(row?.nature).toBe('FIXA');
+
+    const receita = await send('post', '/categories', {
+      name: 'Bônus',
+      kind: 'receita',
+      color: 'green',
+      nature: 'livre',
+    });
+    expect(receita.status).toBe(422);
+    expect(receita.body.code).toBe('CATEGORY_NATURE_INVALID');
+  });
+});
+
 describe('recorrentes e rotina diária', () => {
   it('a rotina é idempotente: rodar duas vezes não duplica previstos', async () => {
     await send('post', '/jobs/sync');
@@ -427,7 +545,6 @@ describe('recorrentes e rotina diária', () => {
     await send('post', '/jobs/sync');
     const second = await get('/entries?from=2026-01-01&to=2026-12-31&limit=200');
     expect(second.body.total).toBe(first.body.total);
-
   });
 
   it('pular um mês remove o previsto e a rotina não o recria', async () => {
@@ -466,10 +583,23 @@ describe('busca e consistência (RN-70)', () => {
   });
 });
 
+describe('uso das categorias no período (CAT-01)', () => {
+  it('o total lançado de despesas é o mesmo da visão geral e o previsto não entra no lançado', async () => {
+    const overview = await get('/overview?month=2026-10');
+    const usage = await get('/categories/usage?from=2026-10-01&to=2026-10-31');
+    expect(usage.status).toBe(200);
+    expect(usage.body.totals.despesa.posted).toBe(overview.body.despesas.amount);
+    const rows: { posted: string; planned: string }[] = usage.body.rows;
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows.every((r) => Number(r.posted) >= 0 && Number(r.planned) >= 0)).toBe(true);
+  });
+});
+
 describe('orçamento de consultas', () => {
   it.each([
     '/finance/overview?month=2026-10',
     '/finance/entries?month=2026-10',
+    '/finance/book?month=2026-10',
     '/finance/accounts',
     '/finance/cards',
     '/finance/categories',
@@ -480,5 +610,231 @@ describe('orçamento de consultas', () => {
     );
     expect(result.status).toBe(200);
     expect(count.queries).toBeLessThanOrEqual(2);
+  });
+});
+
+describe('Em contas e livre após faturas (LIV-09)', () => {
+  it('bate com o Em contas e com as faturas da Visão geral', async () => {
+    const wealth = await wealthOf();
+    const overview = await get('/overview?month=2026-10');
+    expect(wealth.status).toBe(200);
+    expect(wealth.body.em_contas).toBe(overview.body.em_contas.amount);
+  });
+
+  it('o livre e o que falta fecham com Em contas e o total devido', async () => {
+    const { body } = await wealthOf();
+    const owed = Number(body.abertas) + Number(body.fechadas_a_pagar);
+    expect(Number(body.total_devido)).toBeCloseTo(owed, 2);
+    expect(Number(body.livre) - Number(body.falta) + owed).toBeCloseTo(
+      Number(body.em_contas),
+      2,
+    );
+  });
+});
+
+describe('cartões: dívida por cartão (CRT-01)', () => {
+  it('a soma por cartão fecha com abertas e fechadas a pagar do patrimônio', async () => {
+    const res = await get('/cards');
+    expect(res.status).toBe(200);
+    const sum = (key: 'abertas' | 'fechadas_a_pagar'): number =>
+      res.body.cards.reduce(
+        (acc: number, c: { debt: Record<string, string> }) => acc + Number(c.debt[key]),
+        0,
+      );
+    expect(sum('abertas')).toBeCloseTo(Number(res.body.wealth.abertas), 2);
+    expect(sum('fechadas_a_pagar')).toBeCloseTo(
+      Number(res.body.wealth.fechadas_a_pagar),
+      2,
+    );
+    expect(Number(res.body.wealth.total_devido)).toBeCloseTo(
+      Number(res.body.wealth.abertas) + Number(res.body.wealth.fechadas_a_pagar),
+      2,
+    );
+  });
+});
+
+describe('um cartão (CRT-03)', () => {
+  it('traz faturas por mês, parcelamentos e pagamentos previstos coerentes', async () => {
+    const list = await get('/cards');
+    const id = list.body.cards[0].card.id as string;
+    const res = await get(`/cards/${id}`);
+    expect(res.status).toBe(200);
+    const months: string[] = res.body.invoices.map((i: { month: string }) => i.month);
+    expect(months).toEqual([...months].sort().reverse());
+    for (const p of res.body.planned_payments) {
+      expect(Number(p.amount)).toBeGreaterThan(0);
+      expect(p.account_id).toBe(list.body.cards[0].card.pay_account_id);
+    }
+    for (const plan of res.body.installments) {
+      expect(plan.current).toBeLessThan(plan.total);
+    }
+    expect((await get('/cards/00000000-0000-4000-8000-000000000000')).status).toBe(404);
+  });
+});
+
+describe('fatura: estorno e fatura paga (CRT-07)', () => {
+  it('o estorno marca a compra original e a fatura com pagamento sai de unpaid_months', async () => {
+    const cards = await get('/cards');
+    let cardId = '';
+    let month = '';
+    let before: Awaited<ReturnType<typeof get>> | undefined;
+    let purchase:
+      | (Record<string, unknown> & {
+          id: string;
+          reversed: boolean;
+          description: string;
+          category_id: string;
+        })
+      | undefined;
+    for (const row of cards.body.cards) {
+      const detail = await get(`/cards/${row.card.id}`);
+      for (const inv of detail.body.invoices as { month: string; status: string }[]) {
+        if (inv.status === 'paga') continue;
+        const res = await get(`/cards/${row.card.id}/invoices/${inv.month}`);
+        const found = res.body.lines.find(
+          (l: { block: string; origin: string }) =>
+            l.block === 'compras' && l.origin === 'entry',
+        );
+        if (found !== undefined) {
+          cardId = row.card.id;
+          month = inv.month;
+          before = res;
+          purchase = found;
+          break;
+        }
+      }
+      if (purchase !== undefined) break;
+    }
+    if (before === undefined || purchase === undefined)
+      throw new Error('sem compra de cartão no seed');
+    expect(purchase.reversed).toBe(false);
+    expect(before.body.unpaid_months).toContain(month);
+
+    const credit = await send('post', `/cards/${cardId}/items`, {
+      kind: 'credito',
+      subtype: 'estorno',
+      invoice_month: month,
+      description: `Estorno: ${purchase.description}`,
+      amount: '1.00',
+      reverses_id: purchase.id,
+    });
+    expect(credit.status).toBe(201);
+    const after = await get(`/cards/${cardId}/invoices/${month}`);
+    const marked = after.body.lines.find((l: { id: string }) => l.id === purchase.id);
+    expect(marked.reversed).toBe(true);
+    expect(Number(after.body.totals.creditos)).toBeGreaterThan(0);
+
+    const paid = await send('post', `/cards/${cardId}/invoices/${month}/payments`, {
+      date: '2026-10-24',
+      amount: '1.00',
+    });
+    expect(paid.status).toBe(201);
+    const locked = await get(`/cards/${cardId}/invoices/${month}`);
+    expect(locked.body.unpaid_months).not.toContain(month);
+    const refused = await send('post', `/cards/${cardId}/items`, {
+      kind: 'encargo',
+      subtype: 'juros',
+      invoice_month: month,
+      description: 'Juros',
+      amount: '5.00',
+      category_id: ids['cat:Moradia'] ?? purchase.category_id,
+    });
+    expect(refused.status).toBeGreaterThanOrEqual(400);
+  });
+});
+
+describe('pagar fatura: efeito em Livre após faturas (CRT-06)', () => {
+  it('o preview mostra Em contas e total devido caindo igual, e o livre acompanha', async () => {
+    const list = await get('/cards');
+    const row = list.body.cards.find(
+      (c: { invoice: { remaining: string } }) => Number(c.invoice.remaining) > 1,
+    );
+    const res = await send(
+      'post',
+      `/cards/${row.card.id}/invoices/${row.invoice.month}/payments?preview=true`,
+      { date: '2026-10-24', amount: '1.00' },
+    );
+    expect(res.status).toBe(200);
+    const w = res.body.effect.wealth;
+    const drop = (v: { before: string; after: string }) =>
+      Number(v.before) - Number(v.after);
+    expect(drop(w.em_contas)).toBeCloseTo(1, 2);
+    expect(drop(w.total_devido)).toBeCloseTo(1, 2);
+    // livre = máx(0; contas − devido): as duas caem igual, então livre e falta não mudam.
+    expect(w.livre.after).toBe(w.livre.before);
+    expect(w.falta.after).toBe(w.falta.before);
+  });
+});
+
+describe('cartão: alterar fechamento (CRT-08)', () => {
+  it('compras já gravadas mantêm a fatura; só as futuras seguem o novo fechamento', async () => {
+    const list = await get('/cards');
+    const row = list.body.cards[0];
+    const id = row.card.id as string;
+    const snapshot = async () => {
+      const d = await get(`/cards/${id}`);
+      return JSON.stringify(
+        d.body.invoices.map((i: { month: string; total: string }) => [i.month, i.total]),
+      );
+    };
+    const before = await snapshot();
+    const res = await send('put', `/cards/${id}`, {
+      name: row.card.name,
+      last4: row.card.last4,
+      pay_account_id: row.card.pay_account_id,
+      limit_amount: row.card.limit_amount,
+      closing_day: row.card.closing_day === 20 ? 10 : 20,
+      due_day: row.card.due_day,
+    });
+    expect(res.status).toBe(200);
+    expect(await snapshot()).toBe(before);
+  });
+});
+
+describe('livro unificado (LIV-02)', () => {
+  it('os totais do mês batem com a Visão geral e não dependem da página', async () => {
+    const overview = await get('/overview?month=2026-10');
+    const full = await get('/book?month=2026-10&limit=200');
+    const small = await get('/book?month=2026-10&limit=3');
+    expect(full.status).toBe(200);
+    expect(full.body.totals.receitas).toBe(overview.body.receitas.amount);
+    expect(full.body.totals.despesas).toBe(overview.body.despesas.amount);
+    expect(small.body.rows).toHaveLength(3);
+    expect(small.body.totals).toEqual(full.body.totals);
+    expect(small.body.count).toBe(full.body.count);
+    expect(small.body.next_cursor).not.toBeNull();
+  });
+
+  it('filtra por tipo e agrupa por dia', async () => {
+    const res = await get('/book?month=2026-10&tipo=DESPESA&groupBy=dia&limit=200');
+    expect(res.status).toBe(200);
+    expect(res.body.rows.every((r: { kind: string }) => r.kind === 'DESPESA')).toBe(true);
+    const grouped = res.body.groups.reduce(
+      (sum: number, g: { count: number }) => sum + g.count,
+      0,
+    );
+    expect(grouped).toBe(res.body.count);
+  });
+
+  it('evento só aparece com o filtro de tipo Evento', async () => {
+    const res = await get('/book?month=2026-10&limit=200');
+    expect(res.body.rows.some((r: { kind: string }) => r.kind === 'EVENTO')).toBe(false);
+  });
+
+  it('recusa tipo desconhecido', async () => {
+    expect((await get('/book?tipo=COMPRA')).status).toBe(400);
+  });
+});
+
+describe('contas: previsto de fim de mês (CTA-01, CTA-05)', () => {
+  it('cada conta traz o previsto de fim de mês e o total fecha com a mesma função da Visão geral', async () => {
+    const accounts = await get('/accounts');
+    const overview = await get('/overview?month=2026-10');
+    expect(accounts.status).toBe(200);
+    for (const row of accounts.body.accounts) {
+      expect(typeof row.projected_month_end).toBe('string');
+    }
+    expect(accounts.body.as_of).toBe('2026-10-24');
+    expect(accounts.body.total_balance).toBe(overview.body.em_contas.amount);
   });
 });

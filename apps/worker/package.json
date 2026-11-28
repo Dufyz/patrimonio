@@ -11,10 +11,12 @@
     "lint": "eslint src",
     "test": "vitest run",
     "test:watch": "vitest",
-    "verify:sources": "tsx --env-file-if-exists=../../.env src/cmd/verify-sources.ts"
+    "verify:sources": "tsx --env-file-if-exists=../../.env src/cmd/verify-sources.ts",
+    "restore": "tsx --env-file-if-exists=../../.env src/cmd/restore.ts"
   },
   "dependencies": {
     "@patrimonio/application": "workspace:*",
+    "@patrimonio/backup": "workspace:*",
     "@patrimonio/calc": "workspace:*",
     "@patrimonio/db": "workspace:*",
     "@patrimonio/domain": "workspace:*",

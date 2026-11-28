@@ -1,5 +1,7 @@
 import type { DateOnly } from '../support/date_only.js';
 
+import type { EtfExposure } from './exposure.js';
+
 /**
  * Uma só tabela para ativo listado e título cadastrado à mão. A diferença está
  * em `origin` e nas colunas de renda fixa, nulas no ativo listado.
@@ -13,7 +15,7 @@ export const INDEXERS = ['cdi_pct', 'ipca_plus', 'prefixed', 'selic_plus'] as co
 export const LIQUIDITY_KINDS = ['daily', 'at_maturity', 'd_plus_n'] as const;
 export const TAX_REGIMES = ['regressive', 'exempt'] as const;
 /** Qual lote da caixinha o resgate consome primeiro. */
-export const REDEMPTION_RULES = ['oldest_first', 'newest_first'] as const;
+export const REDEMPTION_RULES = ['oldest_first', 'newest_first', 'newest_without_iof'] as const;
 
 /**
  * O tipo do papel na B3. Não é derivável do ticker — `TAEE11` é unit e `KNRI11`
@@ -42,6 +44,8 @@ export type Asset = {
   readonly name: string;
   readonly origin: AssetOrigin;
   readonly b3_type: B3Type | null;
+  /** O que o ETF expõe; só o ETF tem. Define a classe dele (EST-02). */
+  readonly etf_exposure: EtfExposure | null;
   readonly category_id: string | null;
   readonly sector: string | null;
   readonly price_source: PriceSource;

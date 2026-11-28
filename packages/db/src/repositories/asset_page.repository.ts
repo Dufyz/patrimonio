@@ -208,6 +208,7 @@ export const createAssetPageRepository = (sql: Connection): AssetPageRepository 
                    a.name,
                    a.origin,
                    a.b3_type,
+                   a.etf_exposure,
                    a.sector,
                    a.price_source,
                    a.category_id,
@@ -472,7 +473,7 @@ export const createAssetPageRepository = (sql: Connection): AssetPageRepository 
           )
           SELECT JSON_BUILD_OBJECT(
             'asset', (SELECT ROW_TO_JSON(ar) FROM (
-                       SELECT asset_id, ticker, name, origin, b3_type, sector,
+                       SELECT asset_id, ticker, name, origin, b3_type, etf_exposure, sector,
                               price_source, category_id, category_name, color_token,
                               category_automatic, issuer_id, issuer_name, archived_at, indexer,
                               rate, issued_at, maturity_date, liquidity,

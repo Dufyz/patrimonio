@@ -1,4 +1,5 @@
 import { AppError, BadRequestError, ExternalServiceError } from '@patrimonio/application';
+import type { BackupLogRepository } from '@patrimonio/application';
 import { dedupeKey } from '@patrimonio/domain';
 import { environment } from '@patrimonio/env';
 import { failure, success } from '@patrimonio/shared';
@@ -9,10 +10,11 @@ import {
   BackupToolMissingError,
   backupFileName,
   createEncryptedDump,
-} from '../infra/backup/dump.js';
-import { applyRetention } from '../infra/backup/retention.js';
-import { createBackupStorage } from '../infra/backup/storage.js';
-import type { BackupStorage } from '../infra/backup/storage.js';
+  isManualBackup,
+} from '@patrimonio/backup';
+import { applyRetention } from '@patrimonio/backup';
+import { createBackupStorage } from '@patrimonio/backup';
+import type { BackupStorage } from '@patrimonio/backup';
 import { defineStage } from '../infra/define-stage.js';
 import type { StageDeps, StageJobData } from '../infra/define-stage.js';
 
@@ -35,6 +37,26 @@ export type BackupStageDeps = StageDeps & {
   readonly storage?: BackupStorage;
   readonly config?: BackupConfig;
   readonly dump?: typeof createEncryptedDump;
+  /** A versão do esquema que vai no nome do arquivo (número de migrations aplicadas). */
+  readonly schemaVersion?: () => Promise<string | undefined>;
+  /** BKP-03: lançamentos e carteiras no momento do dump, para a tela mostrar. */
+  /**
+   * BKP-02: relê o objeto no destino e compara o conteúdo com o arquivo local.
+   * Em produção é `sameContentAtDestination`; sem ele só o tamanho é conferido.
+   */
+  readonly reread?: (
+    storage: BackupStorage,
+    name: string,
+    path: string,
+  ) => Promise<boolean>;
+  readonly counts?: () => Promise<{ entries: number; portfolios: number }>;
+  /** BKP-01: o que a tela de Configurações lista. Opcional para o teste do dump. */
+  readonly log?: BackupLogRepository;
+};
+
+export type BackupRun = {
+  /** "Fazer backup agora": mesma rotina, sem mexer na retenção dos diários. */
+  readonly manual?: boolean;
 };
 
 const storageFor = (deps: BackupStageDeps): BackupStorage | AppError => {
@@ -57,6 +79,7 @@ const storageFor = (deps: BackupStageDeps): BackupStorage | AppError => {
 export const runBackup = async (
   deps: BackupStageDeps,
   referenceDate: string,
+  run: BackupRun = {},
 ): Promise<Either<AppError, BackupReport>> => {
   const config: BackupConfig = deps.config ?? {
     enabled: environment.backup.enabled,
@@ -87,12 +110,70 @@ export const runBackup = async (
     });
     cleanup = dump.cleanup;
 
-    const name = backupFileName(referenceDate);
+    const schema = await deps.schemaVersion?.();
+    const manualAt =
+      run.manual === true
+        ? deps.clock.now().toISOString().slice(11, 16).replace(':', '')
+        : undefined;
+    const name = backupFileName(referenceDate, {
+      ...(schema === undefined ? {} : { schema }),
+      ...(manualAt === undefined ? {} : { manualAt }),
+    });
     await storage.upload(name, dump.path);
 
-    const existing = await storage.list();
-    const plan = applyRetention(existing, referenceDate);
+    // Verificação: o arquivo precisa estar no destino com o tamanho que saiu daqui.
+    // Se não estiver, o backup é dado como falho, o arquivo ruim sai e os
+    // anteriores ficam como estão — a retenção só roda sobre um backup verificado.
+    const stored = await storage.size(name);
+    if (stored !== dump.bytes) {
+      await storage.remove([name]);
+      return failure(
+        new ExternalServiceError(
+          `backup falhou na verificação: esperado ${dump.bytes} bytes, destino tem ${stored ?? 'nada'}`,
+        ),
+      );
+    }
+
+    if (deps.reread !== undefined && !(await deps.reread(storage, name, dump.path))) {
+      await storage.remove([name]);
+      return failure(
+        new ExternalServiceError(
+          'backup falhou na verificação: o conteúdo no destino difere do arquivo cifrado',
+        ),
+      );
+    }
+
+    // O manual não conta como diário, e a retenção não o apaga nem o considera.
+    const plan =
+      run.manual === true
+        ? { keep: [], remove: [] as string[] }
+        : applyRetention(
+            (await storage.list()).filter((entry) => !isManualBackup(entry.name)),
+            referenceDate,
+          );
     await storage.remove(plan.remove);
+
+    // A tela lista o que o bucket guarda. Falhar em anotar não desfaz o backup:
+    // o arquivo está verificado, e o aviso vai para o log.
+    if (deps.log !== undefined) {
+      const counted = await deps.counts?.().catch(() => undefined);
+      const noted = await deps.log.record({
+        name,
+        taken_on: referenceDate,
+        manual: run.manual === true,
+        bytes: dump.bytes,
+        schema_version: schema ?? null,
+        entries: counted?.entries ?? null,
+        portfolios: counted?.portfolios ?? null,
+      });
+      const forgotten = await deps.log.forget(plan.remove);
+      if (noted.isFailure() || forgotten.isFailure()) {
+        deps.logger.warn(
+          { name },
+          'backup feito, mas o registro da tela não foi gravado',
+        );
+      }
+    }
 
     deps.logger.info(
       {
@@ -138,7 +219,7 @@ export const backupStage = (deps: BackupStageDeps): Worker<StageJobData> =>
             ? job.data['reference_date']
             : deps.clock.today();
 
-        return runBackup(deps, referenceDate);
+        return runBackup(deps, referenceDate, { manual: job.data['manual'] === true });
       },
       scheduledEvent: (stageDeps) => ({
         stage: 'backup',

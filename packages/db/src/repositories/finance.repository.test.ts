@@ -91,6 +91,42 @@ describe('repositório de Finanças', () => {
     });
   });
 
+  it('o fixture de novembro carrega, lê de volta e sai por inteiro', async () => {
+    await withScratchDatabase(async (connection) => {
+      await migrateDatabase(connection, { log: () => undefined });
+      const sql = createConnection({
+        connection,
+        poolSize: 2,
+        applicationName: 'patrimonio-test',
+      });
+      try {
+        await loadFinanceDemo(sql, 'finance_nov');
+        const seed = readFinanceDemo('finance_nov').snapshot;
+        const loaded = (await createFinanceRepository(sql).load()).value as ReturnType<
+          typeof withUuids
+        >;
+        expect(loaded.accounts).toHaveLength(3);
+        expect(loaded.cards).toHaveLength(3);
+        expect(loaded.entries).toHaveLength(seed.entries.length);
+        expect(loaded.movements).toHaveLength(0);
+        // "Investimentos" é uma categoria de despesa como as outras.
+        expect(
+          loaded.categories.some(
+            (c) => c.name === 'Investimentos' && c.kind === 'despesa',
+          ),
+        ).toBe(true);
+
+        await removeFinanceDemo(sql);
+        const [left] = await sql<
+          { n: string }[]
+        >`SELECT COUNT(*)::TEXT AS n FROM fin_entry`;
+        expect(left?.n).toBe('0');
+      } finally {
+        await closeDatabase(sql);
+      }
+    });
+  });
+
   it('a soma dos pagamentos é garantida pelo banco', async () => {
     await withScratchDatabase(async (connection) => {
       await migrateDatabase(connection, { log: () => undefined });

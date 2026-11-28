@@ -15,6 +15,7 @@ import {
   monthInitial,
   monthLabel,
   priceStamp,
+  daysToMaturity,
   transactionsCountLabel,
   usedPayoutSlices,
 } from './asset_page.js';
@@ -35,6 +36,7 @@ const identity = (
   name: 'Itaú Unibanco PN',
   origin: 'market',
   b3_type: 'stock',
+  etf_exposure: null,
   sector: 'Bancos',
   price_source: 'auto',
   category_id: 'cccc1111-1111-4111-8111-111111111111',
@@ -62,6 +64,7 @@ const CDB = identity({
   name: 'CDB Prefixado Banco C 2028',
   origin: 'manual',
   b3_type: null,
+  etf_exposure: null,
   sector: null,
   issuer_id: '0191e5a0-0000-7000-8000-00000000c0aa',
   issuer_name: 'Banco C',
@@ -162,7 +165,7 @@ describe('a grade de proventos', () => {
   });
 });
 
-describe('o filtro de lançamentos', () => {
+describe('o filtro de movimentações', () => {
   const facets = [
     { kind: 'buy' as const, count: 12 },
     { kind: 'payout' as const, count: 9 },
@@ -172,7 +175,7 @@ describe('o filtro de lançamentos', () => {
     const options = kindOptions(facets);
 
     expect(options[0]).toEqual({ value: null, label: 'Todos', count: 21 });
-    expect(options[1]).toEqual({ value: 'buy', label: 'Compra', count: 12 });
+    expect(options[1]).toEqual({ value: 'buy', label: 'Aporte', count: 12 });
   });
 
   it('a coluna de quantidade só existe onde quantidade vezes preço quer dizer algo', () => {
@@ -185,8 +188,8 @@ describe('o filtro de lançamentos', () => {
   });
 
   it('a contagem é escrita por extenso, e o singular é singular', () => {
-    expect(transactionsCountLabel(1)).toBe('1 lançamento');
-    expect(transactionsCountLabel(24)).toBe('24 lançamentos');
+    expect(transactionsCountLabel(1)).toBe('1 movimentação');
+    expect(transactionsCountLabel(24)).toBe('24 movimentações');
   });
 });
 
@@ -269,7 +272,7 @@ describe('o estado em que a tela abre', () => {
 
 describe('a ressalva de procedência', () => {
   it('diz de onde o preço veio e de que dia ele é', () => {
-    expect(priceStamp(resource())).toBe('B3 06/10');
+    expect(priceStamp(resource())).toBe('preço D-1 de 06/10');
   });
 
   it('o preço manual e o papel sem preço se identificam', () => {
@@ -346,7 +349,15 @@ describe('historyCsv', () => {
     expect(header).toBe(
       '"Data";"Tipo";"Carteira";"Instituição";"Quantidade";"Preço";"Valor"',
     );
-    expect(buy).toBe('30/09/2026;"Compra";"Investimentos";"";12;182,82;-2193,84');
+    expect(buy).toBe('30/09/2026;"Aporte";"Investimentos";"";12;182,82;-2193,84');
     expect(payout).toBe('30/09/2026;"Provento";"Investimentos";"";;;96,12');
+  });
+});
+
+describe('POS-06 · daysToMaturity', () => {
+  it('conta dias corridos até o vencimento, negativo se venceu', () => {
+    expect(daysToMaturity('2026-12-31', '2026-11-13')).toBe(48);
+    expect(daysToMaturity('2026-11-13', '2026-11-13')).toBe(0);
+    expect(daysToMaturity('2026-11-01', '2026-11-13')).toBe(-12);
   });
 });

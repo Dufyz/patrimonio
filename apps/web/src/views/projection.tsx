@@ -2,6 +2,7 @@ import type { PortfolioResource } from '@patrimonio/contracts';
 import { useMemo, useRef, useState } from 'react';
 
 import { Money } from '../components/number.js';
+import { AlertModal } from '../components/overlay.js';
 import { Button, Panel, Segmented } from '../components/primitives.js';
 import { useElementWidth } from '../components/use_element_width.js';
 import { today as financeToday } from '../finance/lib/clock.js';
@@ -902,6 +903,10 @@ const PlanEditor = ({
   readonly rows: readonly PlanMonth[];
 }): React.ReactElement => {
   const [adding, setAdding] = useState<string | null>(null);
+  const [removing, setRemoving] = useState<{
+    readonly id: string;
+    readonly name: string;
+  } | null>(null);
   const shownStarts =
     focus === null ? starts : starts.filter((start) => start.id === focus);
   const perMonth = shownStarts.reduce(
@@ -968,12 +973,7 @@ const PlanEditor = ({
                         rules: plan.rules.map((r) => (r.id === next.id ? next : r)),
                       })
                     }
-                    onRemove={() =>
-                      onChange({
-                        ...plan,
-                        rules: plan.rules.filter((r) => r.id !== rule.id),
-                      })
-                    }
+                    onRemove={() => setRemoving({ id: rule.id, name: start.name })}
                   />
                 ))}
                 {adding === start.id ? (
@@ -1003,6 +1003,22 @@ const PlanEditor = ({
           <Total cents={perMonth} />
         </strong>
       </footer>
+      <AlertModal
+        open={removing !== null}
+        title="Remover esta regra?"
+        subtitle={removing === null ? undefined : `Regra de ${removing.name}`}
+        message="A projeção deixa de considerar os aportes desta regra."
+        cancelLabel="Cancelar"
+        confirmLabel="Remover regra"
+        onCancel={() => setRemoving(null)}
+        onConfirm={() => {
+          const target = removing;
+          setRemoving(null);
+          if (target !== null) {
+            onChange({ ...plan, rules: plan.rules.filter((r) => r.id !== target.id) });
+          }
+        }}
+      />
     </div>
   );
 };

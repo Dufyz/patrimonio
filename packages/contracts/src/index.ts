@@ -48,6 +48,8 @@ export {
   listPortfoliosResponseSchema,
   listPortfoliosSchema,
 } from './portfolio/listPortfolios.schema.js';
+export { reorderPortfoliosSchema } from './portfolio/reorderPortfolios.schema.js';
+export type { ReorderPortfoliosBody } from './portfolio/reorderPortfolios.schema.js';
 export { archivePortfolioSchema } from './portfolio/archivePortfolio.schema.js';
 export { deletePortfolioSchema } from './portfolio/deletePortfolio.schema.js';
 export type { DeletePortfolioBody } from './portfolio/deletePortfolio.schema.js';
@@ -140,6 +142,10 @@ export type {
   TransactionResource,
   TransactionWritable,
 } from './transaction/transaction.schema.js';
+export {
+  INVESTMENT_KIND_VALUES,
+  listInvestmentBookSchema,
+} from './transaction/investmentBook.schema.js';
 export { createTransactionSchema } from './transaction/createTransaction.schema.js';
 export type { CreateTransactionBody } from './transaction/createTransaction.schema.js';
 export { previewTransactionSchema } from './transaction/previewTransaction.schema.js';
@@ -270,6 +276,8 @@ export {
   positionHealthSchema,
   positionResourceSchema,
   positionSummarySchema,
+  positionTotalSchema,
+  positionStatusSchema,
   positionUnitSchema,
   positionsResourceSchema,
 } from './position/position.schema.js';
@@ -278,6 +286,7 @@ export type {
   PositionGroupBy,
   PositionResource,
   PositionSummary,
+  PositionTotal,
   PositionsResource,
 } from './position/position.schema.js';
 export {
@@ -460,6 +469,9 @@ export type {
 
 export {
   DELETE_ALL_PHRASE,
+  RESTORE_PHRASE,
+  restoreBackupResultSchema,
+  restoreBackupSchema,
   backupQueuedSchema,
   deleteAllDataResultSchema,
   deleteAllDataSchema,
@@ -479,3 +491,15 @@ export type {
 } from './settings/settings.schema.js';
 
 export * from './finance/finance.schema.js';
+
+export {
+  getProjectionSchema,
+  projectionRuleSchema,
+  projectionSchema,
+  putProjectionPlanResponseSchema,
+  putProjectionPlanSchema,
+} from './projection/projection.schema.js';
+export type {
+  ProjectionResource,
+  PutProjectionPlanBody,
+} from './projection/projection.schema.js';

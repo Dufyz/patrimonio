@@ -30,6 +30,8 @@ import {
   getAllocation,
   deleteGoal,
   getGoals,
+  getProjection,
+  putProjectionPlan,
   getGoalsOverview,
   previewGoal,
   putGoal,
@@ -41,6 +43,7 @@ import {
   getPortfolio,
   listAssets,
   listManualPrices,
+  listInvestmentBook,
   listTransactions,
   createCategory,
   deleteCategory,
@@ -52,6 +55,7 @@ import {
   listClosedPositions,
   listPositions,
   putStrategy,
+  reorderPortfolios,
   setPortfolioArchived,
   previewPayout,
   previewCorporateEvent,
@@ -95,6 +99,8 @@ import type { Queues, RedisConnection } from '@patrimonio/queue';
 import { uuidV7 } from '@patrimonio/shared';
 
 import { systemClock } from './infra/config/clock.js';
+import { maintenance } from './infra/maintenance.js';
+import { restoreBackup } from './infra/restore_backup.js';
 
 /**
  * Monta repositórios, gateways e casos de uso uma vez, no boot. Nenhum
@@ -115,6 +121,7 @@ export const createApiUseCases = (deps: {
     portfolios: deps.repositories.portfolios,
   }),
   deletePortfolio: deletePortfolio({ unitOfWork: deps.unitOfWork }),
+  reorderPortfolios: reorderPortfolios({ portfolios: deps.repositories.portfolios }),
   listPortfolios: listPortfolios({ portfolios: deps.repositories.portfolios }),
   getPortfolio: getPortfolio({ portfolios: deps.repositories.portfolios }),
   putStrategy: putStrategy({ unitOfWork: deps.unitOfWork }),
@@ -173,6 +180,10 @@ export const createApiUseCases = (deps: {
     clock: deps.clock,
   }),
   updateTransaction: updateTransaction({ unitOfWork: deps.unitOfWork }),
+  listInvestmentBook: listInvestmentBook({
+    unitOfWork: deps.unitOfWork,
+    clock: deps.clock,
+  }),
   previewUpdate: previewUpdate({ unitOfWork: deps.unitOfWork }),
   deleteTransaction: deleteTransaction({
     unitOfWork: deps.unitOfWork,
@@ -190,6 +201,7 @@ export const createApiUseCases = (deps: {
     unitOfWork: deps.unitOfWork,
     clock: deps.clock,
     staleAfterDays: environment.market.priceStaleAfterDays,
+    ceilings: { brapi: environment.market.brapiMonthlyCeiling },
   }),
   refreshMarketData: refreshMarketData({
     unitOfWork: deps.unitOfWork,
@@ -247,6 +259,12 @@ export const createApiUseCases = (deps: {
   putGoal: putGoal({ unitOfWork: deps.unitOfWork, clock: deps.clock }),
   deleteGoal: deleteGoal({ unitOfWork: deps.unitOfWork }),
   previewGoal: previewGoal({ goals: deps.repositories.goals, clock: deps.clock }),
+  // A Projeção lê fora da transação; trocar o plano é transação.
+  getProjection: getProjection({
+    projectionPlans: deps.repositories.projectionPlans,
+    clock: deps.clock,
+  }),
+  putProjectionPlan: putProjectionPlan({ unitOfWork: deps.unitOfWork }),
   // T-08 lê fora da transação: o cadastro todo é uma consulta de leitura. O que é
   // do ambiente — janela do desfazer, alíquota do JCP, backup ligado — entra
   // aqui, e a tela o mostra como leitura.
@@ -258,6 +276,15 @@ export const createApiUseCases = (deps: {
   }),
   exportData: exportData({ settings: deps.repositories.settings }),
   deleteAllData: deleteAllData({ unitOfWork: deps.unitOfWork }),
+  // BKP-03: a restauração troca o banco inteiro, então roda em modo de manutenção
+  // e, ao fim, pede a sincronização de mercado (que recalcula as carteiras).
+  restoreBackup: restoreBackup({
+    maintenance,
+    now: () => deps.clock.now(),
+    afterRestore: async () => {
+      await refreshMarketData({ unitOfWork: deps.unitOfWork, clock: deps.clock })({});
+    },
+  }),
   requestBackup: requestBackup({
     unitOfWork: deps.unitOfWork,
     clock: deps.clock,

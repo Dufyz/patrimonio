@@ -1,4 +1,5 @@
 import type { AllocationResource } from '@patrimonio/contracts';
+import axe from 'axe-core';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
@@ -53,6 +54,7 @@ const allocation = (overrides: Partial<AllocationResource> = {}): AllocationReso
     tolerance_pp: '3.00',
     reviewed_on: '2026-07-09',
     benchmark: { value: 'IPCA+6', name: 'IPCA + 6%' },
+    version: '2026-07-09T12:00:00.000Z',
   },
   strategy_defined: true,
   composition: {
@@ -133,12 +135,20 @@ const retype = async (name: string, text: string): Promise<void> => {
   if (text !== '') await userEvent.type(input, text);
 };
 
-describe('as regras', () => {
-  it('mostra a tolerância e o benchmark', () => {
+describe('máscara (EST-03)', () => {
+  it('Enter passa para o alvo da próxima classe', async () => {
     show(allocation());
+    await userEvent.click(field('Renda variável'));
+    await userEvent.keyboard('{Enter}');
 
-    expect(screen.getByText('± 3 pp')).toBeInTheDocument();
-    expect(screen.getByText('IPCA + 6%')).toBeInTheDocument();
+    expect(field('Caixa')).toHaveFocus();
+  });
+
+  it('o campo de alvo só aceita número com até duas casas', async () => {
+    show(allocation());
+    await retype('Caixa', 'a1b2,345');
+
+    expect(field('Caixa')).toHaveValue('12,34');
   });
 });
 
@@ -149,6 +159,25 @@ describe('a tabela', () => {
     expect(field('Renda variável')).toHaveValue('60');
     expect(field('Caixa')).toHaveValue('40');
     expect(screen.getByText('✓ 100%')).toBeInTheDocument();
+  });
+
+  it('cada classe diz em palavras se está dentro ou fora da tolerância', () => {
+    show(allocation());
+
+    expect(screen.getByRole('columnheader', { name: 'Situação' })).toBeInTheDocument();
+    expect(screen.getAllByText(/^(dentro|fora da tolerância)$/).length).toBeGreaterThan(
+      0,
+    );
+  });
+
+  it('Esc num campo de alvo descarta o que foi digitado', async () => {
+    show(allocation());
+
+    await retype('Renda variável', '50');
+    expect(field('Renda variável')).toHaveValue('50');
+    await userEvent.keyboard('{Escape}');
+
+    expect(field('Renda variável')).toHaveValue('60');
   });
 
   it('expandir a classe mostra as categorias dela, sem campo de alvo', async () => {
@@ -200,6 +229,20 @@ describe('a tabela', () => {
     expect(screen.getByRole('button', { name: 'Planejar aporte' })).toBeDisabled();
   });
 
+  it('EST-05 · sem estratégia, "Definir alvos" leva o foco ao primeiro alvo', async () => {
+    show(
+      allocation({
+        strategy_defined: false,
+        composition: {
+          ...allocation().composition,
+          nodes: [line(CAIXA, 'Caixa', '100.00', null)],
+        },
+      }),
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Definir alvos' }));
+    expect(screen.getByLabelText('Alvo de Caixa')).toHaveFocus();
+  });
+
   it('a linha acima da tolerância fica marcada', () => {
     const over = allocation();
     const node = over.composition.nodes[1];
@@ -210,6 +253,33 @@ describe('a tabela', () => {
 
     const caixa = screen.getByRole('row', { name: /Caixa/ });
     expect(within(caixa).getByTitle('Acima da tolerância')).toBeInTheDocument();
+  });
+
+  it('EST-02.4: busca por classe e filtro por situação, com Limpar filtros', async () => {
+    const over = allocation();
+    const node = over.composition.nodes[1];
+    if (node === undefined) throw new Error('fixture');
+    node.over_tolerance = true;
+    show(over);
+
+    await userEvent.selectOptions(
+      screen.getByRole('combobox', { name: 'Situação' }),
+      'fora',
+    );
+    expect(screen.getByRole('row', { name: /Caixa/ })).toBeInTheDocument();
+    expect(screen.queryByRole('row', { name: /Renda variável/ })).not.toBeInTheDocument();
+
+    await userEvent.selectOptions(
+      screen.getByRole('combobox', { name: 'Situação' }),
+      'todas',
+    );
+    await userEvent.type(
+      screen.getByRole('searchbox', { name: 'Buscar classe' }),
+      'zzzz',
+    );
+    expect(screen.getByText(/Nenhuma classe encontrada/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Limpar filtros' }));
+    expect(screen.getByRole('row', { name: /Renda variável/ })).toBeInTheDocument();
   });
 });
 
@@ -260,10 +330,10 @@ describe('editar e salvar', () => {
     );
   });
 
-  it('campo inválido se marca e trava, sem adivinhar o número', async () => {
+  it('valor fora de 0–100 se marca e trava, sem adivinhar o número', async () => {
     show(allocation());
 
-    await retype('Renda variável', 'abc');
+    await retype('Renda variável', '150');
 
     expect(field('Renda variável')).toHaveAttribute('aria-invalid', 'true');
     expect(screen.getByText('Corrija 1 campo para salvar')).toBeInTheDocument();
@@ -443,5 +513,71 @@ describe('a tela como a rota a monta', () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+});
+
+describe('EST-03/05 · gravação com If-Match e conflito', () => {
+  it('envia a versão vista em If-Match e mostra o conflito 409 junto do formulário', async () => {
+    const calls: { url: string; init?: RequestInit }[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        calls.push({ url: String(url), ...(init === undefined ? {} : { init }) });
+        if (init?.method === 'PUT') {
+          return new Response(JSON.stringify({ message: 'A estratégia mudou' }), {
+            status: 409,
+          });
+        }
+        return new Response(
+          JSON.stringify(allocation()).replaceAll(
+            '"rv"',
+            '"019b0000-0000-7000-8000-0000000000b1"',
+          ),
+          { status: 200 },
+        );
+      }),
+    );
+    render(
+      <PreferencesProvider storage={null}>
+        <StrategyScreen portfolioId="0191e5a0-0000-7000-8000-00000000c001" />
+      </PreferencesProvider>,
+    );
+    await screen.findByRole('textbox', { name: /Renda variável/ });
+    await retype('Renda variável', '30,5');
+    await retype('Caixa', '69,5');
+    await userEvent.click(screen.getByRole('button', { name: /^Salvar/ }));
+
+    expect(
+      await screen.findByText(/A estratégia mudou desde que você a abriu/),
+    ).toBeInTheDocument();
+    const put = calls.find((c) => c.init?.method === 'PUT');
+    const headers = put?.init?.headers as Record<string, string>;
+    expect(headers['If-Match']).toBe('"2026-07-09T12:00:00.000Z"');
+    expect(headers['Idempotency-Key']).toBeTruthy();
+    vi.unstubAllGlobals();
+  });
+});
+
+describe('EST-07 · acessibilidade da Estratégia nos dois temas', () => {
+  it.each(['light', 'dark'])('sem violação AA (tema %s)', async (theme) => {
+    document.documentElement.dataset['theme'] = theme;
+    const { container } = render(
+      <PreferencesProvider storage={null}>
+        <StrategyView
+          resource={ready(allocation())}
+          onSave={vi.fn()}
+          onPlan={vi.fn().mockResolvedValue(null)}
+        />
+      </PreferencesProvider>,
+    );
+    const result = await axe.run(container, {
+      runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa'] },
+      rules: { 'color-contrast': { enabled: false }, region: { enabled: false } },
+    });
+    expect(
+      result.violations.map(
+        (v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(' | ')}`,
+      ),
+    ).toEqual([]);
   });
 });

@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { Compact } from './number.js';
 import { Icon } from './icon.js';
@@ -7,18 +7,17 @@ import { Kbd } from './primitives.js';
 import { browserStorage, readRaw, writeRaw } from '../lib/preferences.js';
 
 /**
- * NAV-002 · A casca única do app.
+ * NAV-02 · A casca única do app.
  *
- * Uma só barra lateral serve as três áreas. De cima para baixo: o nome
- * "Patrimônio" (só texto) e o botão de recolher; a busca; GERAL; INVESTIMENTOS
- * — com o seletor de carteiras e as telas do escopo escolhido —; FINANÇAS; e
- * Configurações no pé. As três áreas ficam sempre à vista: não existe seletor de
- * área para trocar de uma para a outra.
+ * Uma só barra lateral, sem seletor de áreas. De cima para baixo: o nome
+ * "Patrimônio" (só texto) e o botão de recolher; a busca; Visão geral e
+ * Movimentações; Contas e cartões; Carteiras (o seletor e as telas do escopo);
+ * Cadastros (recorrentes e categorias); e Configurações no pé.
  *
- * A área, o escopo e a tela vivem na URL, e não em estado: voltar, avançar e
- * abrir em nova aba preservam a seleção. Trocar de carteira mantém a tela
- * atual, porque quem troca está comparando, não recomeçando — quem decide o
- * destino de cada item é `AppLayout`, que entrega aqui o caminho pronto.
+ * A tela, a carteira e o período vivem na URL, e não em estado: voltar, avançar e
+ * abrir em nova aba preservam a seleção. Trocar de carteira mantém a tela atual,
+ * porque quem troca está comparando, não recomeçando. Quem decide o destino de
+ * cada item é `AppLayout`, que entrega aqui o caminho pronto.
  */
 
 /** O identificador de "Todas as carteiras" na barra lateral e na paleta. */
@@ -38,20 +37,32 @@ export type PortfolioEntry = {
   readonly path: string;
 };
 
-/** Onde a pessoa está, para destacar um único item. */
-export type ShellActive =
-  | { readonly area: 'geral' }
-  | { readonly area: 'financas'; readonly screen: string }
-  | { readonly area: 'investimentos'; readonly scope: string; readonly screen: string }
-  | { readonly area: 'configuracoes' };
+/** Um bloco da barra lateral. Sem título, as entradas ficam soltas no topo. */
+export type NavGroup = {
+  readonly id: string;
+  readonly title: string | null;
+  readonly entries: readonly NavEntry[];
+  /** O seletor de carteiras, acima das telas do bloco. */
+  readonly portfolios?: readonly PortfolioEntry[];
+};
+
+/** Uma visão do app (Finanças, Investimentos): o seletor do topo da barra troca entre elas. */
+export type NavArea = {
+  readonly id: string;
+  readonly label: string;
+  readonly path: string;
+};
 
 export type AppShellProps = {
-  readonly geral: NavEntry;
-  readonly finance: readonly NavEntry[];
-  readonly portfolios: readonly PortfolioEntry[];
-  /** As telas de Investimentos do escopo atual (ou do último escopo usado). */
-  readonly screens: readonly NavEntry[];
-  readonly active: ShellActive;
+  readonly groups: readonly NavGroup[];
+  /** As visões do seletor; sem elas a barra lista todos os grupos. */
+  readonly areas?: readonly NavArea[] | undefined;
+  /** A visão aberta: o id do grupo que a barra mostra. */
+  readonly area?: string | undefined;
+  /** O item destacado: um só, e o das telas de detalhe é o da tela de origem. */
+  readonly activeId: string | null;
+  /** A carteira destacada no seletor (`todas` ou o identificador), quando há. */
+  readonly activePortfolio: string | null;
   /** O título da tela de agora, para a gaveta. */
   readonly title: string;
   readonly settingsPath: string;
@@ -69,6 +80,9 @@ export const DRAWER_BELOW = 1000;
 /** Entre isto e a gaveta, a barra lateral mostra só ícones. */
 export const ICONS_BELOW = 1240;
 
+/** Abaixo disto o app é só consulta: os botões de movimentação somem (NAV-05). */
+export const READ_ONLY_BELOW = 640;
+
 const COLLAPSED_KEY = 'patrimonio:sidebar-collapsed';
 
 const readCollapsed = (): boolean => readRaw(browserStorage(), COLLAPSED_KEY) === '1';
@@ -77,11 +91,11 @@ const writeCollapsed = (value: boolean): void =>
   writeRaw(browserStorage(), COLLAPSED_KEY, value ? '1' : '0');
 
 export const AppShell = ({
-  geral,
-  finance,
-  portfolios,
-  screens,
-  active,
+  groups,
+  areas,
+  area,
+  activeId,
+  activePortfolio,
   title,
   settingsPath,
   onGo,
@@ -95,6 +109,51 @@ export const AppShell = ({
   );
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(readCollapsed);
+  const drawerButton = useRef<HTMLButtonElement>(null);
+  const drawerNav = useRef<HTMLElement>(null);
+  const wasOpen = useRef(false);
+
+  // NAV-05: a gaveta prende o foco, fecha com Esc e devolve o foco ao botão.
+  useEffect(() => {
+    if (drawerOpen) {
+      wasOpen.current = true;
+      const first = drawerNav.current?.querySelector<HTMLElement>(
+        'button, a[href], input, [tabindex]:not([tabindex="-1"])',
+      );
+      first?.focus();
+
+      const onKey = (event: KeyboardEvent): void => {
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          setDrawerOpen(false);
+          return;
+        }
+        if (event.key !== 'Tab') return;
+        const items = [
+          ...(drawerNav.current?.querySelectorAll<HTMLElement>(
+            'button, a[href], input, [tabindex]:not([tabindex="-1"])',
+          ) ?? []),
+        ];
+        const head = items[0];
+        const tail = items[items.length - 1];
+        if (head === undefined || tail === undefined) return;
+        if (event.shiftKey && document.activeElement === head) {
+          event.preventDefault();
+          tail.focus();
+        } else if (!event.shiftKey && document.activeElement === tail) {
+          event.preventDefault();
+          head.focus();
+        }
+      };
+      document.addEventListener('keydown', onKey);
+      return () => document.removeEventListener('keydown', onKey);
+    }
+    if (wasOpen.current) {
+      wasOpen.current = false;
+      drawerButton.current?.focus();
+    }
+    return undefined;
+  }, [drawerOpen]);
 
   useEffect(() => {
     if (forcedWidth !== undefined) return;
@@ -106,17 +165,16 @@ export const AppShell = ({
   const width = forcedWidth ?? viewport;
   const asDrawer = width < DRAWER_BELOW;
   // A pessoa recolhe a barra quando quer; em janela estreita ela vira trilho
-  // sozinha. Na gaveta o recolhimento não se aplica. O estado vale para as três
-  // áreas, porque a barra é uma só.
+  // sozinha. Na gaveta o recolhimento não se aplica.
   const iconsOnly = !asDrawer && (collapsed || width < ICONS_BELOW);
 
   const sidebar = (
     <Sidebar
-      geral={geral}
-      finance={finance}
-      portfolios={portfolios}
-      screens={screens}
-      active={active}
+      groups={groups}
+      areas={areas}
+      area={area}
+      activeId={activeId}
+      activePortfolio={activePortfolio}
       settingsPath={settingsPath}
       iconsOnly={iconsOnly}
       demo={demo}
@@ -139,11 +197,22 @@ export const AppShell = ({
   );
 
   return (
-    <div className="flex min-h-dvh bg-bg">
+    <div
+      className="flex min-h-dvh bg-bg"
+      data-consulta={width < READ_ONLY_BELOW ? 'true' : 'false'}
+    >
+      {/* NAV-14 · o primeiro foco do Tab: pula a barra e vai direto à tela. */}
+      <a
+        href="#conteudo"
+        className="sr-only cursor-pointer rounded-control bg-panel px-3 py-2 text-[0.8125rem] font-medium focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:ring-2 focus:ring-focus/40"
+      >
+        Pular para o conteúdo
+      </a>
       {asDrawer ? (
         drawerOpen ? (
           <div className="fixed inset-0 z-40 flex">
             <nav
+              ref={drawerNav}
               aria-label="Navegação"
               className="h-dvh w-64 border-r border-line bg-panel"
             >
@@ -177,6 +246,7 @@ export const AppShell = ({
         {asDrawer ? (
           <div className="flex items-center gap-2 border-b border-line bg-panel px-4 py-2">
             <button
+              ref={drawerButton}
               type="button"
               aria-label="Abrir a barra lateral"
               aria-expanded={drawerOpen}
@@ -188,15 +258,21 @@ export const AppShell = ({
             </button>
           </div>
         ) : null}
-        <main className="min-w-0 flex-1 px-7 pt-5 pb-10">{children}</main>
+        <main
+          id="conteudo"
+          tabIndex={-1}
+          className="min-w-0 flex-1 px-7 pt-5 pb-10 outline-none"
+        >
+          {children}
+        </main>
       </div>
     </div>
   );
 };
 
-/** `GL` para todas as carteiras, as duas primeiras letras nas demais. */
+/** `TD` para todas as carteiras, as duas primeiras letras nas demais (NAV-05). */
 const initials = (id: string, label: string): string =>
-  id === ALL_PORTFOLIOS ? 'GL' : label.slice(0, 2).toUpperCase();
+  id === ALL_PORTFOLIOS ? 'TD' : label.slice(0, 2).toUpperCase();
 
 const NAV_BASE =
   'flex w-full cursor-pointer items-center gap-2.5 rounded-control px-2.5 py-[7px] text-left text-[0.84375rem] outline-none focus-visible:ring-2 focus-visible:ring-focus/40';
@@ -255,11 +331,11 @@ const NavButton = ({
 );
 
 const Sidebar = ({
-  geral,
-  finance,
-  portfolios,
-  screens,
-  active,
+  groups: allGroups,
+  areas,
+  area,
+  activeId,
+  activePortfolio,
   settingsPath,
   iconsOnly,
   demo,
@@ -267,11 +343,11 @@ const Sidebar = ({
   onOpenSearch,
   onToggleCollapsed,
 }: {
-  readonly geral: NavEntry;
-  readonly finance: readonly NavEntry[];
-  readonly portfolios: readonly PortfolioEntry[];
-  readonly screens: readonly NavEntry[];
-  readonly active: ShellActive;
+  readonly groups: readonly NavGroup[];
+  readonly areas?: readonly NavArea[] | undefined;
+  readonly area?: string | undefined;
+  readonly activeId: string | null;
+  readonly activePortfolio: string | null;
   readonly settingsPath: string;
   readonly iconsOnly: boolean;
   readonly demo: boolean;
@@ -279,8 +355,10 @@ const Sidebar = ({
   readonly onOpenSearch: () => void;
   readonly onToggleCollapsed?: (() => void) | undefined;
 }): React.ReactElement => {
-  const inInvestments = active.area === 'investimentos';
-  const settingsActive = active.area === 'configuracoes';
+  const settingsActive = activeId === 'configuracoes';
+  // Com seletor, a barra mostra só a visão aberta; o título do grupo vira o seletor.
+  const selecting = areas !== undefined && area !== undefined;
+  const groups = selecting ? allGroups.filter((group) => group.id === area) : allGroups;
 
   return (
     <div
@@ -344,105 +422,115 @@ const Sidebar = ({
         </button>
       )}
 
+      {selecting ? (
+        <div
+          role="group"
+          aria-label="Visão"
+          className={`mb-2 flex gap-0.5 rounded-control bg-panel-2 p-0.5 ${
+            iconsOnly ? 'flex-col' : ''
+          }`}
+        >
+          {areas.map((item) => {
+            const current = item.id === area;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                aria-pressed={current}
+                title={item.label}
+                className={`h-7 min-w-0 flex-1 cursor-pointer rounded-[6px] px-2 text-[0.78125rem] outline-none focus-visible:ring-2 focus-visible:ring-focus/40 ${
+                  current
+                    ? 'bg-panel font-semibold text-ink shadow-sm'
+                    : 'text-ink-3 hover:text-ink'
+                }`}
+                onClick={() => (current ? undefined : onGo(item.path))}
+              >
+                {iconsOnly ? item.label.slice(0, 1) : item.label}
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
+
       {/* Só esta região rola: a busca e Configurações ficam onde estão. */}
       <div
         className={`flex min-h-0 flex-1 flex-col overflow-y-auto ${
           iconsOnly ? 'items-center' : '-mx-1 px-1'
         }`}
       >
-        <section
-          aria-label="Geral"
-          className={iconsOnly ? 'flex flex-col items-center' : ''}
-        >
-          {iconsOnly ? null : <GroupTitle first>Geral</GroupTitle>}
-          <NavButton
-            entry={geral}
-            current={active.area === 'geral'}
-            iconsOnly={iconsOnly}
-            onGo={onGo}
-          />
-        </section>
+        {groups.map((group, index) => (
+          <section
+            key={group.id}
+            aria-label={group.title ?? 'Principal'}
+            className={iconsOnly ? 'flex flex-col items-center' : ''}
+          >
+            {group.title === null || selecting ? null : iconsOnly ? (
+              <Divider />
+            ) : (
+              <GroupTitle first={index === 0}>{group.title}</GroupTitle>
+            )}
 
-        <section
-          aria-label="Investimentos"
-          className={iconsOnly ? 'flex flex-col items-center' : ''}
-        >
-          {iconsOnly ? <Divider /> : <GroupTitle>Investimentos</GroupTitle>}
-          <ul className="flex flex-col gap-px">
-            {portfolios.map((portfolio) => {
-              const current =
-                active.area === 'investimentos' && active.scope === portfolio.id;
-              return (
-                <li key={portfolio.id}>
-                  <button
-                    type="button"
-                    aria-current={current ? 'true' : undefined}
-                    title={portfolio.label}
-                    className={`${iconsOnly ? RAIL_BASE : `${NAV_BASE} min-h-9 justify-between py-1.5`} ${
-                      current
-                        ? 'bg-accent-soft font-semibold text-ink'
-                        : 'text-ink hover:bg-panel-2'
-                    }`}
-                    onClick={() => onGo(portfolio.path)}
-                  >
-                    <span
-                      className={
-                        iconsOnly
-                          ? 'tabular text-[0.6875rem] font-semibold'
-                          : 'min-w-0 flex-1 truncate'
-                      }
-                    >
-                      {iconsOnly
-                        ? initials(portfolio.id, portfolio.label)
-                        : portfolio.label}
-                    </span>
-                    {iconsOnly ? null : (
-                      <span className="text-xs font-normal text-ink-3">
-                        <Compact value={portfolio.value} />
-                      </span>
-                    )}
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
+            {group.portfolios === undefined ? null : (
+              <>
+                <ul className="flex flex-col gap-px">
+                  {group.portfolios.map((portfolio) => {
+                    const current = activePortfolio === portfolio.id;
+                    return (
+                      <li key={portfolio.id}>
+                        <button
+                          type="button"
+                          aria-current={current ? 'true' : undefined}
+                          title={portfolio.label}
+                          className={`${iconsOnly ? RAIL_BASE : `${NAV_BASE} min-h-9 justify-between py-1.5`} ${
+                            current
+                              ? 'bg-accent-soft font-semibold text-ink'
+                              : 'text-ink hover:bg-panel-2'
+                          }`}
+                          onClick={() => onGo(portfolio.path)}
+                        >
+                          <span
+                            className={
+                              iconsOnly
+                                ? 'tabular text-[0.6875rem] font-semibold'
+                                : 'min-w-0 flex-1 truncate'
+                            }
+                          >
+                            {iconsOnly
+                              ? initials(portfolio.id, portfolio.label)
+                              : portfolio.label}
+                          </span>
+                          {iconsOnly ? null : (
+                            <span className="text-xs font-normal text-ink-3">
+                              <Compact value={portfolio.value} />
+                            </span>
+                          )}
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+                {iconsOnly ? (
+                  <Divider />
+                ) : (
+                  <div className="mt-2 border-t border-line pt-2" />
+                )}
+              </>
+            )}
 
-          {iconsOnly ? <Divider /> : <div className="mt-2 border-t border-line pt-2" />}
-
-          <ul className="flex flex-col gap-0.5">
-            {screens.map((entry) => (
-              <Fragment key={entry.id}>
-                <li>
+            <ul className="flex flex-col gap-0.5">
+              {group.entries.map((entry) => (
+                <li key={entry.id}>
                   <NavButton
                     entry={entry}
-                    current={inInvestments && active.screen === entry.id}
+                    current={activeId === entry.id}
                     iconsOnly={iconsOnly}
                     onGo={onGo}
                   />
                 </li>
-              </Fragment>
-            ))}
-          </ul>
-        </section>
-
-        <section
-          aria-label="Finanças"
-          className={iconsOnly ? 'flex flex-col items-center' : ''}
-        >
-          {iconsOnly ? <Divider /> : <GroupTitle>Finanças</GroupTitle>}
-          <ul className="flex flex-col gap-0.5">
-            {finance.map((entry) => (
-              <li key={entry.id}>
-                <NavButton
-                  entry={entry}
-                  current={active.area === 'financas' && active.screen === entry.id}
-                  iconsOnly={iconsOnly}
-                  onGo={onGo}
-                />
-              </li>
-            ))}
-          </ul>
-        </section>
+              ))}
+            </ul>
+          </section>
+        ))}
       </div>
 
       <div className="mt-2 border-t border-line pt-2">

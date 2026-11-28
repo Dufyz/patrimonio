@@ -38,7 +38,6 @@ export const SEED_CATEGORIES: readonly Category[] = [
   category('saude', 'Saúde', 'despesa', 'rose'),
   category('transporte', 'Transporte', 'despesa', 'blue'),
   category('assinaturas', 'Assinaturas', 'despesa', 'brown'),
-  category('investimento', 'Investimento', 'despesa', 'violet'),
   category('gasto-livre', 'Gasto livre', 'despesa', 'teal'),
   category('mercado', 'Mercado', 'despesa', 'orange'),
   category('restaurantes', 'Restaurantes', 'despesa', 'orange'),
@@ -57,7 +56,6 @@ const MONTHLY_HISTORY: Readonly<Record<string, Cents>> = {
   saude: 88015,
   transporte: 51230,
   assinaturas: 7780,
-  investimento: 620000,
   'gasto-livre': 465000,
   mercado: 148235,
   restaurantes: 64000,
@@ -116,26 +114,6 @@ const OCTOBER: readonly Entry[] = [
     status: 'prevista',
     recurringId: 'r-gasto-livre',
     payments: [pay('nubank-conta', 470000)],
-  }),
-  entry('despesa', {
-    id: 'l-investimento-fim',
-    date: '2026-10-31',
-    description: 'Investimento',
-    categoryId: 'investimento',
-    cents: 215000,
-    status: 'prevista',
-    recurringId: 'r-investimento-fim',
-    payments: [pay('itau-corrente', 215000)],
-  }),
-  entry('despesa', {
-    id: 'l-investimento',
-    date: '2026-10-21',
-    description: 'Investimento',
-    categoryId: 'investimento',
-    cents: 450000,
-    status: 'lancada',
-    recurringId: 'r-investimento',
-    payments: [pay('itau-corrente', 450000)],
   }),
   entry('despesa', {
     id: 'l-netflix',
@@ -378,16 +356,6 @@ export const SEED_RECURRINGS: readonly Recurring[] = [
     5590,
   ),
   recurring(
-    'r-investimento',
-    'Investimento',
-    'despesa',
-    'investimento',
-    'itau-corrente',
-    21,
-    'manual',
-    450000,
-  ),
-  recurring(
     'r-spotify',
     'Spotify',
     'despesa',
@@ -406,16 +374,6 @@ export const SEED_RECURRINGS: readonly Recurring[] = [
     31,
     'manual',
     470000,
-  ),
-  recurring(
-    'r-investimento-fim',
-    'Investimento',
-    'despesa',
-    'investimento',
-    'itau-corrente',
-    31,
-    'manual',
-    215000,
   ),
   recurring(
     'r-seguro-res',
@@ -457,7 +415,7 @@ export const SEED_REFERENCE_DATE: IsoDate = '2026-10-24';
 
 /**
  * Prancha 03: saldos de 24/10/2026. Cada saldo inicial é o de 01/10; as
- * movimentações abaixo e os lançamentos fecham o saldo da prancha (RN-31).
+ * movimentações abaixo e as movimentações fecham o saldo da prancha (RN-31).
  */
 export const SEED_ACCOUNTS: readonly Account[] = [
   {
@@ -506,7 +464,7 @@ export const SEED_ACCOUNTS: readonly Account[] = [
 
 /**
  * A transferência do saldo livre (4.700,00) e os ajustes que as pranchas
- * deixam sem lançamento por trás: Carteira (−60,00) e Nubank Conta (−1.862,48).
+ * deixam sem movimentação por trás: Carteira (−60,00) e Nubank Conta (−1.862,48).
  */
 export const SEED_MOVEMENTS: readonly Movement[] = [
   {
@@ -528,6 +486,15 @@ export const SEED_MOVEMENTS: readonly Movement[] = [
     description: 'Transferência de Itaú Corrente',
     note: 'saldo livre do mês',
     transferId: 'm-saldo-livre',
+  },
+  {
+    id: 'm-aporte-outubro',
+    date: '2026-10-21',
+    accountId: 'itau-corrente',
+    kind: 'aporte',
+    cents: -450000,
+    description: 'Aporte',
+    note: 'enviado às carteiras',
   },
   {
     id: 'm-nubank-ajuste',
@@ -642,7 +609,7 @@ const installments = (
   });
 
 /**
- * Prancha 04B: o que compõe as faturas fora de Lançamentos (RN-46). As faturas
+ * Prancha 04B: o que compõe as faturas fora de Movimentações (RN-46). As faturas
  * de ago, set e out do Nubank e a de set do Itaú Visa vêm resumidas, só para ter
  * o total que as pranchas mostram.
  */

@@ -38,4 +38,3 @@ export const isActiveSource = (data: FinSnapshot, source: FinSource): boolean =>
   const card = findCard(data, source.id);
   return card !== undefined && !card.archived;
 };
-

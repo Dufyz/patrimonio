@@ -119,7 +119,7 @@ export const updateAccount = (
  * FIN-409 · Arquivar conta (RN-38).
  *
  * A conta arquivada sai de Contas, do total em contas e das opções de origem e
- * destino, mas continua nos lançamentos e extratos antigos. Conta que paga um
+ * destino, mas continua nas movimentações e extratos antigos. Conta que paga um
  * cartão não pode ser arquivada. Saldo diferente de zero exige confirmação.
  */
 export const archiveBlockedReason = (data: FinanceData, id: string): string | null => {

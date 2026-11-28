@@ -143,6 +143,8 @@ export type {
   GoalWrite,
 } from './interfaces/goal.repository.js';
 export type {
+  BackupFileRow,
+  BackupLogRepository,
   SettingsArchivedPortfolioRow,
   SettingsBackupRow,
   DeleteAllCounts,
@@ -258,6 +260,8 @@ export type {
 } from './usecases/portfolio/updatePortfolio.usecase.js';
 export { setPortfolioArchived } from './usecases/portfolio/archivePortfolio.usecase.js';
 export type { ArchivePortfolioDeps } from './usecases/portfolio/archivePortfolio.usecase.js';
+export { reorderPortfolios } from './usecases/portfolio/reorderPortfolios.usecase.js';
+export type { ReorderPortfoliosDeps } from './usecases/portfolio/reorderPortfolios.usecase.js';
 export { deletePortfolio } from './usecases/portfolio/deletePortfolio.usecase.js';
 export type {
   DeletePortfolioDeps,
@@ -348,6 +352,7 @@ export {
   undoDeletion,
 } from './usecases/transaction/deleteTransaction.usecase.js';
 export type {
+  DeleteContext,
   DeleteTransactionDeps,
   DeleteTransactionResult,
   UndoResult,
@@ -369,6 +374,11 @@ export {
   getTransaction,
   listTransactions,
 } from './usecases/transaction/listTransactions.usecase.js';
+export { listInvestmentBook } from './usecases/transaction/investmentBook.usecase.js';
+export type {
+  InvestmentBookDeps,
+  InvestmentBookQuery,
+} from './usecases/transaction/investmentBook.usecase.js';
 export type { ListTransactionsDeps } from './usecases/transaction/listTransactions.usecase.js';
 export { listClosedPositions } from './usecases/position/listClosedPositions.usecase.js';
 export type {
@@ -728,3 +738,22 @@ export type {
 } from './usecases/finance/finance.usecases.js';
 export type { FinanceDeps, FinanceOutcome } from './usecases/finance/runner.js';
 export { financeClock } from './usecases/finance/clock.js';
+
+export type {
+  ProjectionPlanRepository,
+  ProjectionPlanRow,
+  ProjectionPlanWrite,
+  ProjectionRuleRow,
+} from './interfaces/projection_plan.repository.js';
+export {
+  DEFAULT_HORIZON as DEFAULT_PROJECTION_HORIZON,
+  getProjection,
+  putProjectionPlan,
+} from './usecases/projection/projection.usecase.js';
+export type {
+  GetProjectionDeps,
+  GetProjectionInput,
+  ProjectionPortfolio,
+  ProjectionResource,
+  PutProjectionPlanDeps,
+} from './usecases/projection/projection.usecase.js';

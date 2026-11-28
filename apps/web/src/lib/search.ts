@@ -11,9 +11,12 @@ import {
   assetSlug,
   assetTitle,
 } from './asset_page.js';
+import { routes } from './routes.js';
 import { formatQuantity } from './format.js';
 import { formatDate } from './overview.js';
 import { readJson, writeJson } from './preferences.js';
+import { parseQuickEntry, quickEntryLabel } from './quick_entry.js';
+import type { QuickEntry } from './quick_entry.js';
 import type { Storageish } from './preferences.js';
 
 /**
@@ -22,17 +25,17 @@ import type { Storageish } from './preferences.js';
  * A paleta junta duas fontes com velocidades diferentes. **Tela, carteira e
  * ação** o navegador já tem, e por isso aparecem na hora, sem pedido nenhum:
  * é o que faz a paleta abrir em menos de cem milissegundos com a base cheia —
- * o tamanho da base não entra na conta de abrir. **Ativo e lançamento** moram
+ * o tamanho da base não entra na conta de abrir. **Ativo e movimentação** moram
  * no banco e chegam depois, da `api`, já na ordem certa dentro de cada grupo.
  *
  * Tudo aqui é função pura, de propósito: "qual grupo vem primeiro" e "qual item
  * fica marcado" são as decisões em que a busca erra, e função pura se testa
  * sem montar tela. Nenhuma função soma dinheiro nem refaz a ordem que a `api`
- * deu a ativos e lançamentos.
+ * deu a ativos e movimentações.
  */
 
 export const SEARCH_DEBOUNCE_MS = 90;
-export const RECENT_LIMIT = 5;
+export const RECENT_LIMIT = 8;
 export const RECENT_STORAGE_KEY = 'patrimonio.search.recent';
 
 /** Quando a ação existe na paleta mas a tela que a executa ainda não chegou. */
@@ -43,12 +46,12 @@ export const ACTION_PENDING_REASON = 'chega com T-10';
 
 export type SearchGroupId =
   | 'recent'
+  | 'quick'
   | 'assets'
   | 'asset_actions'
   | 'instruments'
   | 'transactions'
   | 'screens'
-  | 'screens_geral'
   | 'screens_investimentos'
   | 'screens_financas'
   | 'finance'
@@ -56,14 +59,14 @@ export type SearchGroupId =
 
 /** A ordem de desempate quando dois grupos são igualmente prováveis. */
 const CANONICAL_ORDER: readonly SearchGroupId[] = [
+  'quick',
   'recent',
   'assets',
   'asset_actions',
   'instruments',
   'transactions',
-  'screens_geral',
-  'screens_investimentos',
   'screens_financas',
+  'screens_investimentos',
   'screens',
   'finance',
   'actions',
@@ -71,9 +74,8 @@ const CANONICAL_ORDER: readonly SearchGroupId[] = [
 
 /** As telas se separam por módulo, na ordem da barra lateral. */
 export const SCREEN_GROUPS = [
-  'screens_geral',
-  'screens_investimentos',
   'screens_financas',
+  'screens_investimentos',
   'screens',
 ] as const satisfies readonly SearchGroupId[];
 
@@ -82,20 +84,21 @@ const isScreenGroup = (group: SearchGroupId): boolean =>
 
 export const GROUP_TITLES: Readonly<Record<SearchGroupId, string>> = {
   recent: 'Recentes',
+  quick: 'Movimentação rápida',
   assets: 'Ativos',
   // O título real leva o código do ativo; ver `assetActionItems`.
   asset_actions: 'Ações com o ativo',
   instruments: 'Papéis do mercado',
-  transactions: 'Lançamentos',
+  transactions: 'Movimentações',
   screens: 'Ir para',
-  screens_geral: 'Telas · Geral',
   screens_investimentos: 'Telas · Investimentos',
   screens_financas: 'Telas · Finanças',
   finance: 'Finanças',
   actions: 'Ações',
 };
 
-export type SearchActionId = 'new_transaction' | 'buy_asset' | 'payout_asset';
+export type SearchActionId =
+  'new_transaction' | 'buy_asset' | 'sell_asset' | 'payout_asset';
 
 /**
  * Os glifos são nomes de ícone, os mesmos da barra lateral e do resto da aplicação: um ícone que muda
@@ -127,7 +130,7 @@ export type SearchTarget =
   | {
       readonly kind: 'transaction';
       readonly transactionId: string;
-      /** O que o extrato filtra para mostrar este lançamento no meio dos outros. */
+      /** O que o extrato filtra para mostrar esta movimentação no meio dos outros. */
       readonly search: string | null;
     }
   | {
@@ -136,6 +139,12 @@ export type SearchTarget =
       readonly assetId?: string;
       /** O título do ativo, como a tela o escreve. */
       readonly title?: string;
+      /** NAV-10 · Os campos que o texto digitado já preenche; o modal abre sem salvar. */
+      readonly seed?: {
+        readonly quantity?: string;
+        readonly price?: string;
+        readonly amount?: string;
+      };
     };
 
 export type SearchItem = {
@@ -154,6 +163,13 @@ export type SearchItem = {
   readonly target: SearchTarget;
   /** O motivo, quando o item aparece mas ainda não pode ser executado. */
   readonly disabled: string | null;
+  /** POS-03: o ponto de preço defasado do ativo, quando há posição. */
+  readonly priceHealth?:
+    | {
+        readonly kind: 'fresh' | 'stale' | 'manual' | 'missing';
+        readonly date: string | null;
+      }
+    | undefined;
 };
 
 export type SearchSection = {
@@ -173,11 +189,10 @@ export type SearchScreen = {
   /** O endereço, para telas que não são do escopo de Investimentos. */
   readonly path?: string;
   /** O módulo da tela: a lista "Ir para" se separa por ele. */
-  readonly module?: 'geral' | 'investimentos' | 'financas';
+  readonly module?: 'investimentos' | 'financas';
 };
 
 const SCREEN_GROUP_OF = {
-  geral: 'screens_geral',
   investimentos: 'screens_investimentos',
   financas: 'screens_financas',
 } as const;
@@ -242,7 +257,6 @@ const SCREEN_KEYWORDS: Readonly<Record<string, readonly string[]>> = {
     'ipca',
   ],
   posicoes: ['carteira', 'ativos', 'papeis', 'investimentos'],
-  movimentacoes: ['extrato', 'lancamentos', 'transacoes', 'historico', 'operacoes'],
   estrategia: ['alocacao', 'alvo', 'rebalanceamento', 'distribuicao'],
   objetivos: ['metas', 'aposentadoria', 'sonhos'],
   projecao: ['futuro', 'aportes', 'simulacao', 'plano', 'rentabilidade', 'reserva'],
@@ -281,7 +295,7 @@ export const localItems = (input: {
     id: 'action:new_transaction',
     group: 'actions',
     glyph: GLYPHS.action,
-    label: 'Novo lançamento',
+    label: 'Nova movimentação',
     detail: null,
     amount: null,
     shortcut: 'N',
@@ -304,7 +318,7 @@ export const localItems = (input: {
 ];
 
 /* -------------------------------------------------------------------------- */
-/* Itens do banco: ativos e lançamentos                                       */
+/* Itens do banco: ativos e movimentações                                       */
 
 /** "500 em Longo prazo", "100 em Longo prazo, Reserva", "100 em 3 carteiras". */
 export const holdingLabel = (asset: SearchAsset): string => {
@@ -349,6 +363,10 @@ export const assetItems = (assets: readonly SearchAsset[]): readonly SearchItem[
       keywords: [asset.ticker, asset.name],
       target: { kind: 'asset', assetId: asset.id, slug: assetSlug(naming(asset)) },
       disabled: null,
+      priceHealth:
+        asset.holding === null
+          ? undefined
+          : { kind: asset.holding.price_source_kind, date: asset.holding.price_date },
     };
   });
 
@@ -507,7 +525,7 @@ export const readRecents = (storage: Storageish | null): readonly RecentEntry[] 
   readJson(storage, RECENT_STORAGE_KEY, isRecentList, []).slice(0, RECENT_LIMIT);
 
 /**
- * Ação não vira recente: "Novo lançamento" está a um `N` de distância, e uma
+ * Ação não vira recente: "Nova movimentação" está a um `N` de distância, e uma
  * lista de recentes cheia de ações empurra para fora justamente o que a
  * pessoa quer reabrir — o ativo e a tela.
  */
@@ -565,7 +583,7 @@ export const SEARCH_FILTERS: readonly SearchFilter[] = [
 
 export const FILTER_LABELS: Readonly<Record<Exclude<SearchFilter, null>, string>> = {
   assets: 'Ativos',
-  transactions: 'Lançamentos',
+  transactions: 'Movimentações',
   finance: 'Finanças',
   screens: 'Telas',
   actions: 'Ações',
@@ -579,7 +597,7 @@ export const nextFilter = (current: SearchFilter, backwards = false): SearchFilt
 
 /** O filtro deixa de fora tudo que não é do tipo escolhido. */
 const passesFilter = (group: SearchGroupId, filter: SearchFilter): boolean => {
-  if (filter === null) return true;
+  if (filter === null || group === 'quick') return true;
   if (filter === 'assets') {
     return group === 'assets' || group === 'asset_actions' || group === 'instruments';
   }
@@ -606,6 +624,50 @@ export type SearchModel = {
 
 export const LOOKUP_UNAVAILABLE_NOTICE =
   'A busca ao vivo não respondeu: mostrando só os papéis que já estão no catálogo.';
+
+/**
+ * NAV-10 · O texto que o `parseQuickEntry` entende vira o resultado do topo, e só
+ * se o código é de um ativo que a `api` reconheceu: ativo inexistente não gera
+ * ação, e o texto cai nos resultados comuns. Escolher o resultado abre o modal
+ * preenchido; nada é gravado aqui.
+ */
+export const quickEntryItem = (
+  entry: QuickEntry,
+  assets: readonly SearchAsset[],
+  readyActions: ReadonlySet<SearchActionId>,
+): SearchItem | null => {
+  const asset = assets.find((item) => item.ticker.toUpperCase() === entry.ticker);
+  if (asset === undefined) return null;
+
+  const action: SearchActionId =
+    entry.verb === 'buy'
+      ? 'buy_asset'
+      : entry.verb === 'sell'
+        ? 'sell_asset'
+        : 'payout_asset';
+  // O provento recebe o valor total (modo "Total bruto"); a quantidade e o preço
+  // só preenchem compra e venda.
+  const seed =
+    entry.verb === 'payout'
+      ? { amount: entry.amount }
+      : {
+          quantity: entry.amount,
+          ...(entry.price === null ? {} : { price: entry.price }),
+        };
+
+  return {
+    id: `quick:${action}:${asset.id}:${entry.amount}:${entry.price ?? ''}`,
+    group: 'quick',
+    glyph: GLYPHS.action,
+    label: quickEntryLabel(entry),
+    detail: 'abre a movimentação preenchida, sem salvar',
+    amount: null,
+    shortcut: '↵',
+    keywords: [],
+    target: { kind: 'action', action, assetId: asset.id, title: assetName(asset), seed },
+    disabled: readyActions.has(action) ? null : ACTION_PENDING_REASON,
+  };
+};
 
 /**
  * Sem texto, a paleta é um atalho: o que se abriu por último, as telas e as
@@ -670,6 +732,14 @@ export const buildModel = (input: {
 
     if (input.server.kind === 'ready') {
       const { assets, instruments, transactions } = input.server.resource;
+
+      const quick = parseQuickEntry(query);
+      const quickItem =
+        quick === null ? null : quickEntryItem(quick, assets.items, input.readyActions);
+      if (quickItem !== null) {
+        push('quick', [quickItem]);
+        scores.set('quick', 100);
+      }
 
       // A ordem que a `api` deu é a ordem: ela sabe o que a pessoa tem.
       const assetRows = assetItems(assets.items);
@@ -750,9 +820,9 @@ export type TargetContext = {
  * lugar nenhum — uma ação cuja tela ainda não existe.
  *
  * Trocar de carteira mantém a tela, como na barra lateral: quem troca está
- * comparando, não recomeçando. Abrir um lançamento leva ao extrato inteiro
+ * comparando, não recomeçando. Abrir uma movimentação leva ao extrato inteiro
  * filtrado pelo ativo dele, e não aos últimos três meses, pelo mesmo caminho do
- * "Ver lançamentos" da página do ativo.
+ * "Ver movimentações" da página do ativo.
  */
 export const targetPath = (
   target: SearchTarget,
@@ -762,19 +832,19 @@ export const targetPath = (
     case 'screen': {
       if (target.path !== undefined) return target.path;
       const path = context.screenPaths[target.screen];
-      return path === undefined ? null : `/investimentos/${context.scope}/${path}`;
+      return path === undefined ? null : routes.portfolio(context.scope, path);
     }
     case 'portfolio':
-      return `/investimentos/${context.scopeFor(target.portfolioId)}/${context.currentScreenPath}`;
+      return routes.portfolio(
+        context.scopeFor(target.portfolioId),
+        context.currentScreenPath,
+      );
     case 'asset':
-      return `/investimentos/${context.scope}/ativo/${target.slug}`;
+      return routes.asset(context.scope, target.slug);
     case 'transaction':
       return target.search === null || target.search === ''
-        ? `/investimentos/${context.scope}/movimentacoes`
-        : `/investimentos/${context.scope}/movimentacoes?${new URLSearchParams({
-            busca: target.search,
-            periodo: 'inicio',
-          }).toString()}`;
+        ? '/lancamentos'
+        : `/lancamentos?${new URLSearchParams({ q: target.search }).toString()}`;
     case 'path':
       return target.path;
     case 'instrument':

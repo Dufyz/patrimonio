@@ -21,7 +21,7 @@ import { useSubmit } from './use_submit.js';
  * A prancha 14 B: cadastrar um título de renda fixa.
  *
  * Ações, FIIs, ETFs e Tesouro vêm da base de mercado e entram no primeiro
- * lançamento; só o título bancário e o crédito privado — que não têm cotação
+ * movimentação; só o título bancário e o crédito privado — que não têm cotação
  * pública — são cadastrados à mão, com emissor, indexador, taxa e vencimento. A
  * categoria não é escolhida: o tipo do título a define no catálogo da
  * plataforma, e a pastilha no pé do formulário diz qual ela vai ser.

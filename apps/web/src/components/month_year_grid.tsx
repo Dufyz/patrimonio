@@ -10,7 +10,7 @@ import { Money, Percent, Points } from './number.js';
  * bom, em que meses costuma cair —, mas o número exato continua legível dentro
  * da célula: a cor é a camada rápida, não a informação.
  *
- * Clicar em uma célula leva aos lançamentos daquele mês, porque a pergunta que
+ * Clicar em uma célula leva às movimentações daquele mês, porque a pergunta que
  * vem logo depois de "por que agosto foi assim?" é "o que aconteceu em agosto?".
  */
 

@@ -82,7 +82,7 @@ describe('lançamento por texto', () => {
     const resultado = interpretTransactionText('100 itub4 36,84', hoje);
 
     expect(resultado.ambiguous).toBe(true);
-    expect(resultado.missing).toContain('tipo do lançamento');
+    expect(resultado.missing).toContain('tipo da movimentação');
   });
 
   it('texto sem ativo é ambíguo e diz o que falta', () => {

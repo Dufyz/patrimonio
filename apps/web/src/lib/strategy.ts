@@ -180,26 +180,6 @@ export const effectiveRows = (
   );
 };
 
-/**
- * Como o grupo está sendo alvo: `group` quando ele tem alvo próprio, `categories`
- * quando o alvo está nas categorias dentro dele, `free` quando nenhum tem.
- */
-export const groupMode = (
-  rows: readonly EditableRow[],
-  draft: Draft,
-  groupId: string,
-): 'group' | 'categories' | 'free' => {
-  const own = rows.find((row) => row.kind === 'group' && row.id === groupId);
-  if (own !== undefined && (parsed(own, draft) ?? 0) > 0) return 'group';
-
-  const inside = rows.some(
-    (row) =>
-      row.kind === 'category' && row.groupId === groupId && (parsed(row, draft) ?? 0) > 0,
-  );
-
-  return inside ? 'categories' : 'free';
-};
-
 const withoutKeys = (draft: Draft, ids: ReadonlySet<string>): Draft =>
   Object.fromEntries(Object.entries(draft).filter(([key]) => !ids.has(key)));
 
@@ -423,7 +403,10 @@ export const toleranceBand = (
  * texto são `null`: aporte que não compra nada não tem o que sugerir.
  */
 export const parseAmount = (text: string): string | null => {
-  const trimmed = text.trim().replace(/^R\$\s*/, '');
+  const trimmed = text
+    .trim()
+    .replace(/^R\$\s*/, '')
+    .replace(/,$/, '');
   if (trimmed === '') return null;
 
   let normalized: string;
@@ -445,3 +428,20 @@ export const parseAmount = (text: string): string | null => {
 /** `"0.00"`, `"-0.00"` e `"0"`: zero não tem direção, e não leva `+` nem cor. */
 export const isZeroDecimal = (value: string | null): boolean =>
   value !== null && /^[+-]?0+(\.0+)?$/.test(value.trim());
+
+/**
+ * A máscara do campo de alvo (EST-03.1): só dígitos e um separador decimal,
+ * até três inteiros e duas casas. O que não é número nem chega ao campo.
+ */
+export const maskPercent = (raw: string): string => {
+  const cleaned = raw.replace(/[^\d.,]/g, '');
+  const separator = cleaned.search(/[.,]/);
+  if (separator === -1) return cleaned.slice(0, 3);
+
+  const whole = cleaned.slice(0, separator).slice(0, 3);
+  const fraction = cleaned
+    .slice(separator + 1)
+    .replace(/[.,]/g, '')
+    .slice(0, 2);
+  return `${whole === '' ? '0' : whole},${fraction}`;
+};

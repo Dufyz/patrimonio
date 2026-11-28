@@ -1,12 +1,14 @@
 import type { GoalResource, GoalsResource } from '@patrimonio/contracts';
 import type { DateOnly } from '@patrimonio/domain';
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
 
 import { fetchGoals } from '../api/goals.js';
 import { Money, Percent } from '../components/number.js';
 import { KeepPrevious } from '../components/pending.js';
+import { ProgressRing } from '../components/progress_ring.js';
 import { usePreferences } from '../components/preferences.js';
+import { useShortcuts } from '../components/shortcuts.js';
 import {
   SkeletonChart,
   SkeletonHeader,
@@ -40,6 +42,7 @@ import { Icon } from '../components/icon.js';
 import { deleteGoal } from '../api/goals.js';
 import { GoalDialog } from './registers/goal_dialog.js';
 import { DeleteDialog } from './registers/delete_dialog.js';
+import { ScreenFailed } from '../components/panel_state.js';
 
 /**
  * T-07 · Objetivos — a prancha `10 · Objetivos`.
@@ -369,22 +372,19 @@ const GoalPanel = ({
         <header className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5">
           <div className="flex min-w-0 items-center gap-3">
             <h2 className="truncate text-[1.125rem] font-semibold">{goal.name}</h2>
-            <span
-              className={`rounded-[4px] px-2 py-0.5 text-[0.71875rem] font-medium ${
-                goal.status === 'reached' || goal.status === 'on_track'
-                  ? 'bg-positive-soft text-positive'
-                  : goal.status === 'no_projection'
-                    ? 'bg-panel-2 text-ink-2'
-                    : 'bg-attention-soft text-attention'
-              }`}
-            >
-              {STATUS_LABEL[goal.status]}
-            </span>
           </div>
           <Button icon="pencil" onClick={onEdit}>
             Editar
           </Button>
         </header>
+
+        <div className="flex justify-start px-5 pb-3">
+          <ProgressRing
+            status={goal.status}
+            progressPct={goal.progress_pct}
+            expectedPct={goal.expected_pct}
+          />
+        </div>
 
         <p className="flex flex-wrap gap-x-5 gap-y-1 border-y border-line bg-panel-2 px-5 py-2.5 text-[0.8125rem]">
           <Fact label="Meta">
@@ -613,42 +613,28 @@ const GoalPanel = ({
   );
 };
 
-const Empty = ({ scope }: { readonly scope: string }): React.ReactElement => (
+const Empty = ({
+  scope,
+  onDefine,
+}: {
+  readonly scope: string;
+  readonly onDefine: () => void;
+}): React.ReactElement => (
   <section className="rounded-panel border border-line bg-panel p-8 text-center">
-    <h2 className="text-panel-title font-semibold">Nenhum objetivo ainda</h2>
+    <h2 className="text-panel-title font-semibold">Esta carteira não tem objetivo.</h2>
     <p className="mx-auto mt-2 max-w-prose text-[0.8125rem] text-ink-2">
       {scope} não tem objetivo de valor e prazo. Cada carteira tem um só: ele diz quanto
       você quer ter e quando, e esta tela responde se o ritmo atual chega lá.
     </p>
+    <div className="mt-4 flex justify-center">
+      <Button variant="primary" icon="plus" onClick={onDefine}>
+        Definir objetivo
+      </Button>
+    </div>
   </section>
 );
 
-const Failed = ({
-  error,
-  onRetry,
-}: {
-  readonly error: Error;
-  readonly onRetry: () => void;
-}): React.ReactElement => (
-  <section
-    role="alert"
-    className="rounded-panel border border-line bg-panel p-8 text-center"
-  >
-    <h2 className="text-panel-title font-semibold text-negative">
-      A tela não pôde ser carregada
-    </h2>
-    <p className="mx-auto mt-2 max-w-prose text-[0.8125rem] text-ink-2">
-      {error.message}
-    </p>
-    <button
-      type="button"
-      className="mt-4 h-control cursor-pointer rounded-control border border-line px-3 text-[0.8125rem] hover:bg-panel-2"
-      onClick={onRetry}
-    >
-      Tentar de novo
-    </button>
-  </section>
-);
+const Failed = ScreenFailed;
 
 export const GoalsView = ({
   resource,
@@ -662,6 +648,14 @@ export const GoalsView = ({
   const { state, pending, reload } = resource;
   const { hidden, toggleHidden } = usePreferences();
   const [dialog, setDialog] = useState<'edit' | 'delete' | null>(null);
+
+  // OBJ-06: `N` sem objetivo abre "Definir objetivo", e não o nova movimentação.
+  const empty = state.kind === 'ready' && state.value.goal === null;
+  const shortcuts = useMemo(
+    () => (empty ? { new_transaction: () => setDialog('edit') } : {}),
+    [empty],
+  );
+  useShortcuts(shortcuts);
 
   if (state.kind === 'loading') {
     return (
@@ -684,9 +678,9 @@ export const GoalsView = ({
     <div className="flex flex-col gap-4">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="text-screen-title leading-7 font-semibold">Objetivos</h1>
+          <h1 className="text-screen-title leading-7 font-semibold">Objetivo</h1>
           <p className="truncate text-xs text-ink-3">
-            {scopeLabel} · o objetivo de valor e prazo desta carteira
+            {scopeLabel} · o objetivo desta carteira
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -697,16 +691,16 @@ export const GoalsView = ({
           >
             <Icon name={hidden ? 'eye-off' : 'eye'} />
           </IconButton>
-          {data.goal === null ? (
+          {data.goal === null ? null : (
             <Button variant="primary" icon="plus" onClick={() => setDialog('edit')}>
-              Novo objetivo
+              Editar objetivo
             </Button>
-          ) : null}
+          )}
         </div>
       </header>
 
       {data.goal === null ? (
-        <Empty scope={data.scope.name} />
+        <Empty scope={data.scope.name} onDefine={() => setDialog('edit')} />
       ) : (
         <KeepPrevious pending={pending} className="flex flex-col gap-4">
           <GoalPanel
@@ -741,9 +735,9 @@ export const GoalsView = ({
           title={`Excluir ${data.goal.name}?`}
           subtitle="Esta ação não pode ser desfeita"
           subject={`o objetivo ${data.goal.name}`}
-          consequence="Posições, lançamentos e patrimônio não mudam: o objetivo só media a carteira."
+          consequence="Posições, movimentações e patrimônio não mudam: o objetivo só media a carteira."
           confirmLabel="Excluir objetivo"
-          onConfirm={() => deleteGoal(portfolioId)}
+          onConfirm={() => deleteGoal(portfolioId, data.goal?.version)}
           onClose={() => setDialog(null)}
           onDone={() => {
             setDialog(null);

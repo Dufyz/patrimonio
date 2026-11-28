@@ -16,6 +16,7 @@ export const financeRoutes = (deps: FinanceRouteDeps): Router => {
 
   router.get('/finance/snapshot', validate(c.finSnapshotSchema), f.snapshot);
   router.get('/finance/overview', validate(c.finOverviewSchema), f.overview);
+  router.get('/finance/forecast', validate(c.finForecastSchema), f.forecast);
   router.get('/finance/search', validate(c.finSearchSchema), f.search);
   router.post('/finance/jobs/sync', validate(c.syncFinanceSchema), f.sync);
 
@@ -24,10 +25,16 @@ export const financeRoutes = (deps: FinanceRouteDeps): Router => {
     validate(c.listFinCategoriesSchema),
     f.listCategories,
   );
+  router.get('/finance/flow-series', validate(c.flowSeriesSchema), f.flowSeries);
   router.get(
     '/finance/categories/breakdown',
     validate(c.categoryBreakdownSchema),
     f.categoryBreakdown,
+  );
+  router.get(
+    '/finance/categories/usage',
+    validate(c.categoryUsageSchema),
+    f.categoryUsage,
   );
   router.post(
     '/finance/categories',
@@ -43,6 +50,11 @@ export const financeRoutes = (deps: FinanceRouteDeps): Router => {
     '/finance/categories/:id/archive',
     validate(c.archiveFinCategorySchema),
     f.archiveCategory,
+  );
+  router.post(
+    '/finance/categories/:id/delete',
+    validate(c.deleteFinCategoryMovingSchema),
+    f.deleteCategoryMoving,
   );
   router.delete(
     '/finance/categories/:id',
@@ -78,6 +90,7 @@ export const financeRoutes = (deps: FinanceRouteDeps): Router => {
   );
 
   router.get('/finance/cards', validate(c.listCardsSchema), f.listCards);
+  router.get('/finance/cards/:id', validate(c.cardDetailSchema), f.cardDetail);
   router.get('/finance/cards/:id/invoices/:month', validate(c.invoiceSchema), f.invoice);
   router.post(
     '/finance/cards/:id/invoices/:month/payments',
@@ -141,6 +154,7 @@ export const financeRoutes = (deps: FinanceRouteDeps): Router => {
     f.deleteRecurring,
   );
 
+  router.get('/finance/book', validate(c.listBookSchema), f.listBook);
   router.get('/finance/entries', validate(c.listEntriesSchema), f.listEntries);
   router.get('/finance/entries/export', validate(c.exportEntriesSchema), f.exportEntries);
   router.get('/finance/entries/:id', validate(c.getEntrySchema), f.getEntry);

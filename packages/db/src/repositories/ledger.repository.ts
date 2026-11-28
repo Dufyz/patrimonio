@@ -7,6 +7,7 @@ import {
   asDateOnly,
   asDateOnlyOrNull,
   asNumeric,
+  asNumericOrNull,
   asString,
   asStringOrNull,
   toDateOnly,
@@ -61,6 +62,70 @@ export const createLedgerRepository = (sql: Connection): LedgerRepository => ({
       `;
 
       return success(rows.map((row) => parseLedgerRowFromDB(row)));
+    } catch (error) {
+      return failure(getRepositoryError(error));
+    }
+  },
+
+  movements: async (range) => {
+    try {
+      const rows = await sql<Row[]>`
+        SELECT t.id, t.kind, t.trade_date, t.portfolio_id, p.name AS portfolio_name,
+               t.asset_id, a.ticker AS asset_name, a.category_id AS asset_class,
+               t.quantity, t.unit_price, t.fees, t.net_amount, t.payout_kind,
+               t.event_ratio_from, t.event_ratio_to,
+               -- PM da posição antes e depois do dia. Com mais de um lançamento do
+               -- ativo no dia, antes e depois não se separam por linha: fica nulo.
+               CASE WHEN COUNT(*) OVER (
+                           PARTITION BY t.portfolio_id, t.asset_id, t.trade_date
+                         ) = 1
+                    THEN (SELECT pd.avg_price
+                            FROM position_daily pd
+                           WHERE pd.portfolio_id = t.portfolio_id
+                             AND pd.asset_id = t.asset_id
+                             AND pd.position_date < t.trade_date
+                           ORDER BY pd.position_date DESC
+                           LIMIT 1)
+               END AS avg_price_before,
+               CASE WHEN COUNT(*) OVER (
+                           PARTITION BY t.portfolio_id, t.asset_id, t.trade_date
+                         ) = 1
+                    THEN (SELECT pd.avg_price
+                            FROM position_daily pd
+                           WHERE pd.portfolio_id = t.portfolio_id
+                             AND pd.asset_id = t.asset_id
+                             AND pd.position_date <= t.trade_date
+                           ORDER BY pd.position_date DESC
+                           LIMIT 1)
+               END AS avg_price_after
+          FROM transaction t
+          JOIN portfolio p ON p.id = t.portfolio_id
+          JOIN asset a ON a.id = t.asset_id
+         WHERE t.trade_date BETWEEN ${range.from} AND ${range.to}
+         ORDER BY t.trade_date DESC, t.id DESC
+      `;
+
+      return success(
+        rows.map((row) => ({
+          id: asString(row, 'id'),
+          kind: asString(row, 'kind') as 'buy' | 'sell' | 'payout' | 'corporate_event',
+          date: asDateOnly(row, 'trade_date'),
+          portfolio_id: asString(row, 'portfolio_id'),
+          portfolio_name: asString(row, 'portfolio_name'),
+          asset_id: asString(row, 'asset_id'),
+          asset_name: asString(row, 'asset_name'),
+          asset_class: asStringOrNull(row, 'asset_class'),
+          quantity: asNumeric(row, 'quantity'),
+          unit_price: asNumeric(row, 'unit_price'),
+          fees: asNumeric(row, 'fees'),
+          net_amount: asNumeric(row, 'net_amount'),
+          payout_kind: asStringOrNull(row, 'payout_kind'),
+          event_ratio_from: asStringOrNull(row, 'event_ratio_from'),
+          event_ratio_to: asStringOrNull(row, 'event_ratio_to'),
+          avg_price_before: asNumericOrNull(row, 'avg_price_before'),
+          avg_price_after: asNumericOrNull(row, 'avg_price_after'),
+        })),
+      );
     } catch (error) {
       return failure(getRepositoryError(error));
     }

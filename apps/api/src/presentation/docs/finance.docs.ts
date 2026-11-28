@@ -15,7 +15,7 @@ const MADE = {
 };
 const RULE = {
   description:
-    'Regra de negócio violada: o corpo traz `code` estável (`ENTRY_SPLIT_MISMATCH`, `INSTALLMENT_SCOPE_REQUIRED`, `INVOICE_OVERPAYMENT`…).',
+    'Regra de negócio violada: o corpo traz `code` estável (`ENTRY_AMOUNT_MISMATCH`, `INSTALLMENT_SCOPE_REQUIRED`, `INVOICE_OVERPAYMENT`…).',
   schema: c.finErrorResponseSchema,
 };
 const MISSING = { description: 'Não encontrado.', schema: c.finErrorResponseSchema };
@@ -42,6 +42,20 @@ const rows: readonly Entry[] = [
   ],
   [
     'get',
+    '/finance/forecast',
+    'Saldo previsto numa data (Em contas + previstos − faturas) e a série com o menor saldo',
+    c.finForecastSchema,
+    { 200: READ },
+  ],
+  [
+    'get',
+    '/finance/book',
+    'Livro de Finanças com filtros por tipo, situação, conta, cartão e categoria; totais independem da página',
+    c.listBookSchema,
+    { 200: READ },
+  ],
+  [
+    'get',
     '/finance/overview',
     'Visão geral do mês: indicadores, 12 meses, vencimentos e pendências',
     c.finOverviewSchema,
@@ -62,6 +76,20 @@ const rows: readonly Entry[] = [
     { 200: WROTE },
   ],
   ['get', '/finance/categories', 'Categorias', c.listFinCategoriesSchema, { 200: READ }],
+  [
+    'get',
+    '/finance/categories/usage',
+    'Uso de cada categoria no período: lançado e previsto',
+    c.categoryUsageSchema,
+    { 200: READ },
+  ],
+  [
+    'get',
+    '/finance/flow-series',
+    'Receitas e despesas por mês, lançado e previsto',
+    c.flowSeriesSchema,
+    { 200: READ },
+  ],
   [
     'get',
     '/finance/categories/breakdown',
@@ -89,6 +117,13 @@ const rows: readonly Entry[] = [
     'Arquivar ou reativar categoria',
     c.archiveFinCategorySchema,
     { 200: WROTE, 404: MISSING },
+  ],
+  [
+    'post',
+    '/finance/categories/:id/delete',
+    'Excluir categoria movendo lançamentos e recorrentes para `move_to`, numa transação (`If-Match`)',
+    c.deleteFinCategoryMovingSchema,
+    { 200: WROTE, 404: MISSING, 409: CONFLICT, 422: RULE },
   ],
   [
     'delete',
@@ -166,6 +201,13 @@ const rows: readonly Entry[] = [
     'Cartões, fatura vigente, uso do limite e próximas faturas',
     c.listCardsSchema,
     { 200: READ },
+  ],
+  [
+    'get',
+    '/finance/cards/:id',
+    'Um cartão: faturas por mês, parcelamentos e pagamentos previstos',
+    c.cardDetailSchema,
+    { 200: READ, 404: MISSING },
   ],
   [
     'get',

@@ -22,6 +22,10 @@ export type SettingsPortfolioRow = {
   readonly goal: string | null;
   readonly transactions: number;
   readonly assets: number;
+  /** O valor no último fechamento; nulo enquanto a carteira não fechou nenhum dia. */
+  readonly value: string | null;
+  /** A versão que a tela leva no `If-Match` ao excluir. */
+  readonly updated_at: string;
 };
 
 export type SettingsArchivedPortfolioRow = {
@@ -30,12 +34,39 @@ export type SettingsArchivedPortfolioRow = {
   readonly archived_on: DateOnly;
 };
 
+/** Um arquivo de backup como a tela o lista. */
+export type BackupFileRow = {
+  readonly name: string;
+  readonly taken_on: DateOnly;
+  readonly manual: boolean;
+  readonly bytes: number;
+  readonly schema_version: string | null;
+  /** Lançamentos e carteiras no momento do dump; nulos nos backups antigos. */
+  readonly entries: number | null;
+  readonly portfolios: number | null;
+};
+
+/** O que o worker grava do backup que acabou de verificar (e do que a retenção apagou). */
+export type BackupLogRepository = {
+  readonly record: (file: {
+    readonly name: string;
+    readonly taken_on: DateOnly;
+    readonly manual: boolean;
+    readonly bytes: number;
+    readonly schema_version: string | null;
+    readonly entries: number | null;
+    readonly portfolios: number | null;
+  }) => Promise<Either<AppError, undefined>>;
+  readonly forget: (names: readonly string[]) => Promise<Either<AppError, undefined>>;
+};
+
 /** O que a tabela do pipeline sabe do backup. O bucket só o worker enxerga. */
 export type SettingsBackupRow = {
   readonly last_success_at: string | null;
   readonly last_failure_at: string | null;
   readonly last_failure_error: string | null;
   readonly pending: boolean;
+  readonly files: readonly BackupFileRow[];
 };
 
 export type SettingsSnapshot = {

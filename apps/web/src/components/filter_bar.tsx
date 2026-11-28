@@ -416,7 +416,7 @@ export type FilterBarProps = {
   readonly display?: DisplayConfig | undefined;
   /** Os botões depois de Exibição: exportar. */
   readonly actions?: React.ReactNode;
-  /** Controles antes de Filtrar, como o "Agrupar: Dia" de Lançamentos. */
+  /** Controles antes de Filtrar, como o "Agrupar: Dia" de Movimentações. */
   readonly beforeFilter?: React.ReactNode;
   /** Controlado pela tela para o atalho `F`; ausente, a barra cuida sozinha. */
   readonly open?: boolean | undefined;

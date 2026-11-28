@@ -157,6 +157,7 @@ export type GoalResult = {
   readonly amount_in_today_brl: boolean;
   readonly return_assumption: string | null;
   readonly created_on: DateOnly;
+  readonly version: string | null;
   readonly current_value: string;
   readonly as_of: DateOnly | null;
   readonly progress_pct: string;
@@ -387,6 +388,7 @@ export const evaluate = (
     amount_in_today_brl: row.amount_in_today_brl,
     return_assumption: row.return_assumption,
     created_on: row.created_on,
+    version: row.version,
     current_value: row.current_value,
     as_of: row.as_of,
     progress_pct: standing.progress_pct,
@@ -465,20 +467,30 @@ export const evaluate = (
       months: projection.months_remaining,
     });
 
+  const expectedPct =
+    row.start_date === null || row.start_value === null
+      ? null
+      : expectedProgress({
+          start_date: row.start_date,
+          start_value: row.start_value,
+          reference_date: reference,
+          target_amount: row.target_amount,
+          target_date: row.target_date,
+          annual_return_pct: outcome.rate.used_pct,
+        });
+
+  // OBJ-04: "No ritmo" é o acumulado ter alcançado a marca de hoje da
+  // trajetória planejada. Sem marca (objetivo sem ponto de partida), vale a
+  // projeção no ritmo atual.
+  const onTrack =
+    expectedPct === null
+      ? projection.on_track
+      : Number(base.progress_pct) >= Number(expectedPct);
+
   return {
     ...base,
-    expected_pct:
-      row.start_date === null || row.start_value === null
-        ? null
-        : expectedProgress({
-            start_date: row.start_date,
-            start_value: row.start_value,
-            reference_date: reference,
-            target_amount: row.target_amount,
-            target_date: row.target_date,
-            annual_return_pct: outcome.rate.used_pct,
-          }),
-    status: projection.on_track ? 'on_track' : 'behind',
+    expected_pct: expectedPct,
+    status: onTrack ? 'on_track' : 'behind',
     blocked: null,
     rate: outcome.rate,
     projection: {

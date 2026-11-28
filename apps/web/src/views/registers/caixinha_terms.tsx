@@ -16,7 +16,7 @@ import { Field, Input, FieldLabel } from '../entry/fields.js';
  *
  * A liquidez diz se o resgate alcança o lote antes do vencimento.
  */
-export type Rule = 'oldest_first' | 'newest_first';
+export type Rule = 'oldest_first' | 'newest_first' | 'newest_without_iof';
 export type Expiry = 'asset' | 'lot' | 'none';
 export type CaixinhaLiquidity = 'daily' | 'at_maturity';
 
@@ -99,6 +99,7 @@ export const caixinhaPatch = (form: CaixinhaForm) => ({
 const RULES: readonly { value: Rule; label: string }[] = [
   { value: 'oldest_first', label: 'Mais antigo primeiro' },
   { value: 'newest_first', label: 'Mais novo primeiro' },
+  { value: 'newest_without_iof', label: 'Mais novo sem IOF primeiro' },
 ];
 
 const EXPIRIES: readonly { value: Expiry; label: string }[] = [

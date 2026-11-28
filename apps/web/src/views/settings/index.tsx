@@ -1,31 +1,36 @@
 import type { MarketHealth, Settings } from '@patrimonio/contracts';
-import { useCallback, useEffect } from 'react';
-import { useSearchParams } from 'react-router';
+import { SearchSelect } from '../../components/search_select.js';
+import { useCallback, useState } from 'react';
+import { useNavigate, useParams } from 'react-router';
 
+import { fetchAccounts } from '../../api/accounts.js';
 import { fetchMarketHealth } from '../../api/market.js';
 import { fetchSettings } from '../../api/settings.js';
 import { Icon } from '../../components/icon.js';
 import { KeepPrevious } from '../../components/pending.js';
 import {
-  SkeletonHeader,
   SkeletonLines,
   SkeletonPanel,
   SkeletonRegion,
   SkeletonTable,
 } from '../../components/skeleton.js';
 import {
-  DEFAULT_SECTION,
   isEmptyInstallation,
   marketSummary,
   SECTIONS,
   sectionFromParam,
 } from '../../lib/settings.js';
+import { settingsPath } from '../../lib/settings.js';
 import type { SectionId } from '../../lib/settings.js';
 import type { Resource } from '../../lib/use_resource.js';
 import { useResource } from '../../lib/use_resource.js';
 import { MarketSection } from './market.js';
 import { BackupSection, DisplaySection } from './preferences.js';
 import { PortfoliosSection } from './registers.js';
+import { AccountsCardsSection } from './accounts_cards.js';
+import { ScreenFailed } from '../../components/panel_state.js';
+import { ScreenHeader } from '../../finance/components/screen_header.js';
+import { NewEntryModal } from '../ledger/new_entry_modal.js';
 
 /**
  * T-08 · Configurações — a prancha `11 · Configurações`.
@@ -49,24 +54,16 @@ export type SettingsViewProps = {
 };
 
 export const SettingsScreen = (): React.ReactElement => {
-  const [params, setParams] = useSearchParams();
-  const section = sectionFromParam(params.get('secao'));
+  const { section: param } = useParams();
+  const navigate = useNavigate();
+  const section = sectionFromParam(param);
 
   const settings = useResource((signal) => fetchSettings(signal), []);
   const market = useResource((signal) => fetchMarketHealth(signal), []);
 
   const onSection = useCallback(
-    (next: SectionId) =>
-      setParams(
-        (current) => {
-          const search = new URLSearchParams(current);
-          if (next === DEFAULT_SECTION) search.delete('secao');
-          else search.set('secao', next);
-          return search;
-        },
-        { replace: true },
-      ),
-    [setParams],
+    (next: SectionId) => void navigate(settingsPath(next)),
+    [navigate],
   );
 
   return (
@@ -79,33 +76,19 @@ export const SettingsScreen = (): React.ReactElement => {
   );
 };
 
-const Failed = ({
-  error,
-  onRetry,
-}: {
-  readonly error: Error;
-  readonly onRetry: () => void;
-}): React.ReactElement => (
-  <section
-    role="alert"
-    className="rounded-panel border border-line bg-panel p-8 text-center"
-  >
-    <h2 className="text-panel-title font-semibold text-negative">
-      A tela não pôde ser carregada
-    </h2>
-    <p className="mx-auto mt-2 max-w-prose text-[0.8125rem] text-ink-2">
-      {error.message}
-    </p>
-    <button
-      type="button"
-      className="mt-4 h-control cursor-pointer rounded-control border border-line px-3 text-[0.8125rem] hover:bg-panel-2"
-      onClick={onRetry}
-    >
-      Tentar de novo
-    </button>
-  </section>
-);
+const Failed = ScreenFailed;
 
+/** O subtítulo de cada seção, como na prancha 11. */
+const SUBTITLES: Readonly<Record<SectionId, string>> = {
+  exibicao: 'Aparência e comportamento do app · valem só para este navegador',
+  'contas-e-cartoes':
+    'Cadastro das contas e dos cartões · saldos e faturas ficam em Contas e Cartões',
+  carteiras: 'Criar, ordenar e arquivar carteiras',
+  'dados-de-mercado': 'Catálogos, fontes de preço e cotações manuais',
+  'dados-e-backup': 'Exportação, backup e apagamento',
+};
+
+/** O menu da prancha: um cartão ao lado do conteúdo, sem títulos de grupo. */
 const SectionNav = ({
   section,
   onSection,
@@ -115,59 +98,61 @@ const SectionNav = ({
   readonly onSection: (section: SectionId) => void;
   /** Seções com algo a ver: ganham um ponto, como "Dados de mercado" na prancha. */
   readonly attention: ReadonlySet<SectionId>;
-}): React.ReactElement => {
-  const groups = [...new Set(SECTIONS.map((item) => item.group))];
-
-  return (
-    <nav
-      aria-label="Seções de configuração"
-      className="flex shrink-0 flex-col gap-4 border-b border-line bg-panel px-3 py-4 lg:sticky lg:top-0 lg:h-dvh lg:w-60 lg:self-start lg:overflow-y-auto lg:border-r lg:border-b-0"
+}): React.ReactElement => (
+  <nav
+    aria-label="Seções de configuração"
+    className="shrink-0 rounded-panel border border-line bg-panel p-2 shadow-panel lg:w-60"
+  >
+    {/* CFG-07 · Abaixo de 1.000 px o menu vira um seletor no topo. */}
+    <div className="lg:hidden">
+      <SearchSelect
+        label="Seção de configuração"
+        options={SECTIONS.map((item) => ({ id: item.id, label: item.label }))}
+        value={section}
+        onChange={(id) => onSection(id as SectionId)}
+      />
+    </div>
+    <ul
+      className="flex flex-col gap-0.5 max-lg:hidden"
+      onKeyDown={(event) => {
+        // Setas percorrem o menu, de cima a baixo.
+        if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+        const items = [
+          ...event.currentTarget.querySelectorAll<HTMLButtonElement>('button'),
+        ];
+        const at = items.indexOf(document.activeElement as HTMLButtonElement);
+        if (at === -1) return;
+        event.preventDefault();
+        items[at + (event.key === 'ArrowDown' ? 1 : -1)]?.focus();
+      }}
     >
-      <header className="min-w-0 px-3">
-        <h1 className="text-screen-title leading-7 font-semibold">Configurações</h1>
-        <p className="text-xs text-ink-3">Valem para o app inteiro</p>
-      </header>
-      {groups.map((group) => (
-        <div key={group}>
-          <p className="mb-1 px-3 tabular text-label font-medium tracking-[0.06em] text-ink-3 uppercase">
-            {group}
-          </p>
-          <ul className="flex flex-wrap gap-1 lg:flex-col">
-            {SECTIONS.filter((item) => item.group === group).map((item) => (
-              <li key={item.id}>
-                <button
-                  type="button"
-                  aria-current={item.id === section ? 'true' : undefined}
-                  className={`flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-control px-3 text-left text-sm whitespace-nowrap ${
-                    item.id === section
-                      ? 'bg-accent-soft font-medium text-accent'
-                      : 'text-ink-2 hover:bg-panel-2'
-                  }`}
-                  onClick={() => onSection(item.id)}
-                >
-                  <Icon name={item.icon} />
-                  <span className="flex-1">{item.label}</span>
-                  {attention.has(item.id) ? (
-                    <span
-                      role="img"
-                      aria-label="pede atenção"
-                      className="size-1.5 rounded-full bg-attention"
-                    />
-                  ) : null}
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
+      {SECTIONS.map((item) => (
+        <li key={item.id}>
+          <button
+            type="button"
+            aria-current={item.id === section ? 'true' : undefined}
+            className={`flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-control px-3 text-left text-sm whitespace-nowrap ${
+              item.id === section
+                ? 'bg-accent-soft font-medium text-accent'
+                : 'text-ink-2 hover:bg-panel-2'
+            }`}
+            onClick={() => onSection(item.id)}
+          >
+            <Icon name={item.icon} />
+            <span className="flex-1">{item.label}</span>
+            {attention.has(item.id) ? (
+              <span
+                role="img"
+                aria-label="pede atenção"
+                className="size-1.5 rounded-full bg-attention"
+              />
+            ) : null}
+          </button>
+        </li>
       ))}
-      <p className="hidden border-t border-line px-3 pt-3 text-xs text-ink-3 lg:block">
-        Patrimônio · versão pessoal
-        <br />
-        Dados armazenados na sua conta
-      </p>
-    </nav>
-  );
-};
+    </ul>
+  </nav>
+);
 
 export const SettingsView = ({
   settings: resource,
@@ -176,36 +161,30 @@ export const SettingsView = ({
   onSection,
 }: SettingsViewProps): React.ReactElement => {
   const { state, pending, reload } = resource;
+  const [entering, setEntering] = useState(false);
+  const accounts = useResource((signal) => fetchAccounts(false, signal), []);
 
-  // A seção da URL é onde a tela abre: a âncora existe só depois de os painéis
-  // serem desenhados, então o salto espera a leitura terminar.
-  const ready = state.kind === 'ready';
-  useEffect(() => {
-    if (!ready) return;
-    const element = globalThis.document.getElementById(`secao-${section}`);
-    // jsdom não implementa `scrollIntoView`; no navegador ele existe sempre.
-    if (typeof element?.scrollIntoView === 'function') {
-      element.scrollIntoView({ block: 'start' });
-    }
-  }, [ready, section]);
+  const header = (
+    <ScreenHeader
+      title="Configurações"
+      subtitle={SUBTITLES[section]}
+      primary={{ label: 'Movimentação', onClick: () => setEntering(true) }}
+    />
+  );
 
   if (state.kind === 'loading') {
     return (
-      <SkeletonRegion
-        label="Carregando as configurações"
-        className="-mx-7 -mt-5 -mb-10 flex min-h-dvh flex-col lg:flex-row"
-      >
-        <div className="flex shrink-0 flex-col gap-4 border-b border-line bg-panel p-4 lg:w-60 lg:border-r lg:border-b-0">
-          <SkeletonHeader />
-          <SkeletonLines lines={5} className="hidden lg:flex" />
-        </div>
-        <div className="min-w-0 flex-1 px-7 pt-5 pb-10">
-          <div className="mx-auto flex max-w-[60rem] min-w-0 flex-col gap-4">
+      <SkeletonRegion label="Carregando as configurações">
+        {header}
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
+          <div className="shrink-0 rounded-panel border border-line bg-panel p-4 lg:w-60">
+            <SkeletonLines lines={5} />
+          </div>
+          <div className="flex min-w-0 flex-1 flex-col gap-4">
             <SkeletonPanel title="Carteiras">
               <SkeletonTable rows={3} columns={3} />
             </SkeletonPanel>
             <SkeletonPanel title="Dados de mercado" />
-            <SkeletonPanel title="Exibição" />
           </div>
         </div>
       </SkeletonRegion>
@@ -219,19 +198,17 @@ export const SettingsView = ({
   if (market.state.kind === 'ready') {
     const summary = marketSummary(market.state.value);
     if (summary.warnings > 0 || market.state.value.missing_prices.length > 0) {
-      attention.add('mercado');
+      attention.add('dados-de-mercado');
     }
   }
 
   return (
-    <div className="-mx-7 -mt-5 -mb-10 flex min-h-dvh flex-col lg:flex-row">
-      <SectionNav section={section} onSection={onSection} attention={attention} />
+    <div>
+      {header}
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
+        <SectionNav section={section} onSection={onSection} attention={attention} />
 
-      <div className="min-w-0 flex-1 px-7 pt-5 pb-10">
-        <KeepPrevious
-          pending={pending}
-          className="mx-auto flex max-w-[60rem] min-w-0 flex-col gap-8"
-        >
+        <KeepPrevious pending={pending} className="flex min-w-0 flex-1 flex-col gap-4">
           {isEmptyInstallation(settings) ? (
             <p
               role="status"
@@ -241,12 +218,36 @@ export const SettingsView = ({
               configurações já está abaixo.
             </p>
           ) : null}
-          <DisplaySection />
-          <PortfoliosSection settings={settings} onChanged={reload} />
-          <MarketSection resource={market} />
-          <BackupSection settings={settings} onChanged={reload} />
+          {section === 'exibicao' ? <DisplaySection /> : null}
+          {section === 'contas-e-cartoes' ? <AccountsCardsSection /> : null}
+          {section === 'carteiras' ? (
+            <PortfoliosSection settings={settings} onChanged={reload} />
+          ) : null}
+          {section === 'dados-de-mercado' ? <MarketSection resource={market} /> : null}
+          {section === 'dados-e-backup' ? (
+            <BackupSection settings={settings} onChanged={reload} />
+          ) : null}
         </KeepPrevious>
       </div>
+      {entering ? (
+        <NewEntryModal
+          today={
+            accounts.state.kind === 'ready'
+              ? accounts.state.value.as_of
+              : new Date().toISOString().slice(0, 10)
+          }
+          accounts={
+            accounts.state.kind === 'ready'
+              ? accounts.state.value.accounts.map((row) => ({
+                  id: row.account.id,
+                  name: row.account.name,
+                }))
+              : []
+          }
+          onSaved={reload}
+          onClose={() => setEntering(false)}
+        />
+      ) : null}
     </div>
   );
 };

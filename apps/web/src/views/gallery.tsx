@@ -300,9 +300,7 @@ const DATES = Array.from({ length: 13 }, (_, index) => {
 });
 
 const SCREENS = [
-  { id: 'visao-geral', label: 'Visão geral', icon: 'grid' },
   { id: 'posicoes', label: 'Posições', icon: 'list' },
-  { id: 'movimentacoes', label: 'Movimentações', icon: 'swap' },
   { id: 'estrategia', label: 'Estratégia', icon: 'target' },
   { id: 'objetivos', label: 'Objetivos', icon: 'flag' },
 ] as const;
@@ -346,7 +344,6 @@ export const Gallery = (): React.ReactElement => {
       () => ({
         go_overview: () => setScreen('visao-geral'),
         go_positions: () => setScreen('posicoes'),
-        go_transactions: () => setScreen('movimentacoes'),
         go_strategy: () => setScreen('estrategia'),
         go_goals: () => setScreen('objetivos'),
         new_transaction: openHelp,
@@ -393,17 +390,27 @@ export const Gallery = (): React.ReactElement => {
 
   return (
     <AppShell
-      geral={{ id: 'geral', label: 'Visão geral', icon: 'grid', path: '/geral' }}
-      finance={[]}
-      portfolios={PORTFOLIOS.map((entry) => ({
-        ...entry,
-        path: `/investimentos/${entry.id}/${screen}`,
-      }))}
-      screens={SCREENS.map((entry) => ({
-        ...entry,
-        path: `/investimentos/${scope}/${entry.id}`,
-      }))}
-      active={{ area: 'investimentos', scope, screen }}
+      groups={[
+        {
+          id: 'principal',
+          title: null,
+          entries: [{ id: 'visao-geral', label: 'Visão geral', icon: 'grid', path: '/' }],
+        },
+        {
+          id: 'carteiras',
+          title: 'Carteiras',
+          portfolios: PORTFOLIOS.map((entry) => ({
+            ...entry,
+            path: `/carteiras/${entry.id}/${screen}`,
+          })),
+          entries: SCREENS.map((entry) => ({
+            ...entry,
+            path: `/carteiras/${scope}/${entry.id}`,
+          })),
+        },
+      ]}
+      activeId={screen}
+      activePortfolio={scope}
       title="Design system"
       settingsPath="/configuracoes"
       onGo={(path) => {
@@ -578,7 +585,7 @@ export const Gallery = (): React.ReactElement => {
 
               <ControlGroup label="Botões">
                 <Button variant="primary" icon="plus" shortcut="N">
-                  Lançamento
+                  Movimentação
                 </Button>
                 <Button>Exportar CSV</Button>
                 <Chip colorToken="class.acoes" count={14} selected>
@@ -811,7 +818,7 @@ export const Gallery = (): React.ReactElement => {
         open={confirming}
         title="Arquivar ativo"
         subject="o ativo CRA Agro 2031, com 10 unidades em Curto prazo"
-        consequence="O histórico de lançamentos continua; o ativo some das telas de posição."
+        consequence="O histórico de movimentações continua; o ativo some das telas de posição."
         confirmLabel="Arquivar"
         onConfirm={() => setConfirming(false)}
         onCancel={() => setConfirming(false)}

@@ -48,12 +48,12 @@ describe('cabeçalho padrão de tela', () => {
       <ScreenHeader
         title="Itaú Corrente"
         subtitle="x"
-        crumbs={[{ label: 'Contas', to: '/financas/contas' }, { label: 'Itaú Corrente' }]}
+        crumbs={[{ label: 'Contas', to: '/contas' }, { label: 'Itaú Corrente' }]}
       />,
     );
     expect(screen.getByRole('link', { name: 'Contas' })).toHaveAttribute(
       'href',
-      '/financas/contas',
+      '/contas',
     );
     expect(screen.queryByRole('link', { name: 'Itaú Corrente' })).toBeNull();
   });
@@ -79,5 +79,51 @@ describe('cabeçalho padrão de tela', () => {
     );
     expect(screen.getByText('01/10 – 31/10')).toBeVisible();
     expect(screen.getByRole('button', { name: /^Transferir(?:\s*⌘↵)?$/ })).toBeVisible();
+  });
+
+  it('o selo mostra os previstos pendentes e some quando não há nenhum (NAV-07)', () => {
+    const { rerender } = wrap(
+      <ScreenHeader
+        title="Movimentações"
+        subtitle="x"
+        primary={{ label: 'Movimentação', onClick: () => {}, pending: 3 }}
+      />,
+    );
+    expect(screen.getByRole('status', { name: '3 previstos pendentes' })).toBeVisible();
+
+    rerender(
+      <MemoryRouter>
+        <PreferencesProvider storage={null}>
+          <ShortcutProvider>
+            <ScreenHeader
+              title="Movimentações"
+              subtitle="x"
+              primary={{ label: 'Movimentação', onClick: () => {}, pending: 0 }}
+            />
+          </ShortcutProvider>
+        </PreferencesProvider>
+      </MemoryRouter>,
+    );
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+
+  it('o botão de movimentação é marcado para sumir no modo só consulta', () => {
+    wrap(
+      <ScreenHeader
+        title="Movimentações"
+        subtitle="x"
+        primary={{ label: 'Movimentação', onClick: () => {} }}
+      />,
+    );
+    expect(
+      screen.getByRole('button', { name: /Movimentação/ }).closest('[data-launch]'),
+    ).not.toBeNull();
+  });
+
+  it('telas sem movimentação, como Configurações, omitem o botão', () => {
+    wrap(<ScreenHeader title="Configurações" subtitle="x" />);
+    expect(
+      screen.queryByRole('button', { name: /Movimentação/ }),
+    ).not.toBeInTheDocument();
   });
 });

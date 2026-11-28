@@ -3,14 +3,25 @@ import type {
   OverviewResource,
   PerformanceResource,
 } from '@patrimonio/contracts';
+import axe from 'axe-core';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
 import { PreferencesProvider } from '../components/preferences.js';
+import { ShortcutProvider } from '../components/shortcuts.js';
 import { DEFAULT_PERIOD } from '../lib/period.js';
 import type { Resource } from '../lib/use_resource.js';
 import { OverviewView } from './overview.js';
+
+const entry = vi.hoisted(() => ({
+  openEntry: vi.fn(),
+  openEdit: vi.fn(),
+  openConfirmPayout: vi.fn(),
+  version: 0,
+}));
+
+vi.mock('../components/entry_provider.js', () => ({ useEntry: () => entry }));
 
 /**
  * O que a tela promete e o teste cobra: a ordem das perguntas, o bloco que
@@ -122,6 +133,7 @@ const overview: OverviewResource = {
         value: '18420.00',
         weight_pct: '5.80',
         price_source_kind: 'fresh',
+        price_date: null,
       },
     ],
   },
@@ -310,17 +322,31 @@ const showConsolidated = (opened: string[] = []) =>
 const show = (resource: Resource<OverviewResource>) =>
   render(
     <PreferencesProvider storage={null}>
-      <OverviewView
-        resource={resource}
-        performance={readyPerf(performanceData)}
-        extraIds={[]}
-        onExtraIdsChange={() => {}}
-        period={DEFAULT_PERIOD}
-        onPeriodChange={() => {}}
-        today={HOJE}
-      />
+      <ShortcutProvider>
+        <OverviewView
+          resource={resource}
+          performance={readyPerf(performanceData)}
+          extraIds={[]}
+          onExtraIdsChange={() => {}}
+          period={DEFAULT_PERIOD}
+          onPeriodChange={() => {}}
+          today={HOJE}
+        />
+      </ShortcutProvider>
     </PreferencesProvider>,
   );
+
+describe('teclado (VGR-17)', () => {
+  it('N abre a movimentação e F leva o foco ao período', async () => {
+    show(ready(overview));
+
+    await userEvent.keyboard('n');
+    expect(entry.openEntry).toHaveBeenCalledTimes(1);
+
+    await userEvent.keyboard('f');
+    expect(document.activeElement?.getAttribute('aria-label') ?? '').toMatch(/^Período:/);
+  });
+});
 
 describe('todas as carteiras', () => {
   it('diz de quê é o número e mostra quanto cada carteira pesa', () => {
@@ -433,7 +459,7 @@ describe('quanto eu tenho hoje', () => {
 });
 
 describe('o que a tela faz quando não há número', () => {
-  it('carteira sem consolidação convida ao primeiro lançamento, e não mostra zero', () => {
+  it('carteira sem consolidação convida ao primeiro movimentação, e não mostra zero', () => {
     show(
       ready({
         ...overview,
@@ -457,7 +483,7 @@ describe('o que a tela faz quando não há número', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(
       'não foi possível falar com a api',
     );
-    expect(screen.getByRole('button', { name: 'Tentar de novo' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Tentar novamente' })).toBeInTheDocument();
   });
 
   it('recálculo em andamento não é patrimônio zero: o número fica, com a ressalva', () => {
@@ -513,6 +539,7 @@ describe('o atalho para a página do ativo', () => {
               value: '21408.33',
               weight_pct: '6.70',
               price_source_kind: 'fresh',
+              price_date: null,
             },
           ],
         },
@@ -747,5 +774,34 @@ describe('benchmarks no gráfico de retorno', () => {
     });
 
     expect(screen.getByText(/Ibovespa \(nenhum dado coletado\)/)).toBeInTheDocument();
+  });
+});
+
+describe('VGR-18 · acessibilidade da Visão geral de Investimentos nos dois temas', () => {
+  it.each(['light', 'dark'])('sem violação AA (tema %s)', async (theme) => {
+    document.documentElement.dataset['theme'] = theme;
+    const { container } = showConsolidated();
+    const result = await axe.run(container, {
+      runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa'] },
+      rules: { 'color-contrast': { enabled: false }, region: { enabled: false } },
+    });
+    expect(
+      result.violations.map(
+        (v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(' | ')}`,
+      ),
+    ).toEqual([]);
+  });
+});
+
+describe('responsividade (VGR-17)', () => {
+  it('a coluna de menor prioridade some em janela estreita e não há rolagem horizontal', () => {
+    show(ready(overview));
+
+    const classes = screen.getByRole('table', {
+      name: 'Distribuição por classe de ativo',
+    });
+    const header = within(classes).getByRole('columnheader', { name: 'vs alvo' });
+    expect(header.className).toContain('max-sm:hidden');
+    expect(document.querySelector('.overflow-x-auto')).toBeNull();
   });
 });

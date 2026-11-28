@@ -8,7 +8,7 @@ import type { Account, FinanceData, Movement } from './types.js';
  * FIN-403 · Transferir entre contas (RN-34).
  *
  * Duas pernas ligadas por `transferId`: debita a origem e credita o destino. Não
- * é receita nem despesa, então Lançamentos e as categorias não mudam, e o total
+ * é receita nem despesa, então Movimentações e as categorias não mudam, e o total
  * em contas também não — o dinheiro só muda de lugar.
  */
 

@@ -2,6 +2,7 @@ import type { SearchResource } from '@patrimonio/contracts';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 
 import { SEARCH_TEXT_MAX, fetchSearch } from '../api/search.js';
+import { parseQuickEntry } from '../lib/quick_entry.js';
 import { browserStorage } from '../lib/preferences.js';
 import type { Storageish } from '../lib/preferences.js';
 import {
@@ -27,20 +28,20 @@ import type {
 } from '../lib/search.js';
 import { Icon, iconFor } from './icon.js';
 import { Money } from './number.js';
-import { Kbd, Label } from './primitives.js';
+import { Kbd, Label, PriceHealthDot } from './primitives.js';
 import { useDismiss } from './use_dismiss.js';
 
 /**
  * D-13 · A busca global (⌘K).
  *
  * Uma paleta que executa: o mesmo campo acha uma tela, uma carteira, um ativo e
- * um lançamento, e cada resultado já é uma ação — ir, abrir, lançar. Do começo
+ * uma movimentação, e cada resultado já é uma ação — ir, abrir, lançar. Do começo
  * ao fim sem o mouse: seta anda, Enter executa, Tab filtra por tipo, Esc fecha.
  *
  * Abrir não espera rede. O que a paleta mostra primeiro — recentes, telas e
  * ações — o navegador já tem, e é isso que a deixa abrir em menos de cem
  * milissegundos com a base cheia: o tamanho da base não entra na conta. Ativos
- * e lançamentos chegam da `api` depois, e entram na lista sem tirar de lugar o
+ * e movimentações chegam da `api` depois, e entram na lista sem tirar de lugar o
  * item que a pessoa já marcou.
  *
  * A paleta não conhece o roteador. Ela devolve o *destino* escolhido
@@ -132,8 +133,10 @@ const PaletteDialog = ({
 
     setServer({ kind: 'loading' });
     const controller = new AbortController();
+    // NAV-10 · `aporte 80 divo11 32,40` procura o ativo pelo código, não pela frase.
+    const wanted = parseQuickEntry(text)?.ticker ?? text;
     const timer = setTimeout(() => {
-      search(text, controller.signal)
+      search(wanted, controller.signal)
         .then((resource) => {
           if (!controller.signal.aborted) setServer({ kind: 'ready', resource });
         })
@@ -241,8 +244,8 @@ const PaletteDialog = ({
             aria-activedescendant={
               active === null ? undefined : optionId(listId, active.id)
             }
-            aria-label="Buscar telas, ativos, lançamentos ou ações"
-            placeholder="Buscar telas, ativos, lançamentos ou ações"
+            aria-label="Buscar telas, ativos, movimentações ou ações"
+            placeholder="Buscar telas, ativos, movimentações ou ações"
             maxLength={SEARCH_TEXT_MAX}
             autoComplete="off"
             spellCheck={false}
@@ -298,12 +301,12 @@ const PaletteDialog = ({
 
           {!idle && server.kind === 'loading' ? (
             <p role="status" className="px-3 py-2 text-[0.8125rem] text-ink-3">
-              Buscando ativos e lançamentos…
+              Buscando ativos e movimentações…
             </p>
           ) : null}
           {!idle && server.kind === 'error' ? (
             <p role="status" className="px-3 py-2 text-[0.8125rem] text-ink-3">
-              Não foi possível buscar ativos e lançamentos agora. As telas e as ações
+              Não foi possível buscar ativos e movimentações agora. As telas e as ações
               continuam valendo.
             </p>
           ) : null}
@@ -403,6 +406,9 @@ const Option = ({
       <span className={item.group === 'assets' ? 'tabular' : ''}>
         <Highlight text={item.label} query={query} />
       </span>
+      {item.priceHealth === undefined ? null : (
+        <PriceHealthDot kind={item.priceHealth.kind} priceDate={item.priceHealth.date} />
+      )}
       {item.detail === null ? null : (
         <>
           {/* Espaço de verdade, e não só margem: o leitor de tela junta os dois
