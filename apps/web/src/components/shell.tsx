@@ -381,7 +381,7 @@ const Sidebar = ({
       >
         {iconsOnly ? null : (
           <span className="flex items-center gap-2 text-[1rem] font-semibold tracking-[-0.02em]">
-            <span aria-hidden="true" className="inline-block size-5 rounded-md bg-linear-to-br from-accent to-positive" />
+            <span aria-hidden="true" className="inline-block size-5 rounded-md bg-ink" />
             Patrimônio
           </span>
         )}
