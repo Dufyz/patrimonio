@@ -48,8 +48,8 @@ export const OverviewHeader = ({
   caveat,
   chart,
 }: OverviewHeaderProps): React.ReactElement => (
-  <section className="grid grid-cols-1 overflow-hidden rounded-panel border border-line bg-panel lg:grid-cols-[minmax(18rem,22rem)_1fr]">
-    <div className="flex flex-col gap-3 border-line p-5 lg:border-r">
+  <section className="grid grid-cols-1 overflow-hidden rounded-panel border border-line/80 bg-panel shadow-panel lg:grid-cols-[minmax(19rem,24rem)_1fr]">
+    <div className="flex flex-col gap-4 border-line/70 bg-linear-to-b from-accent-soft/60 to-transparent p-6 lg:border-r">
       <Label>{label}</Label>
 
       <div className="flex flex-col gap-1">

@@ -198,7 +198,7 @@ export const AppShell = ({
 
   return (
     <div
-      className="flex min-h-dvh bg-bg"
+      className="flex min-h-dvh"
       data-consulta={width < READ_ONLY_BELOW ? 'true' : 'false'}
     >
       {/* NAV-14 · o primeiro foco do Tab: pula a barra e vai direto à tela. */}
@@ -234,8 +234,8 @@ export const AppShell = ({
          */
         <nav
           aria-label="Navegação"
-          className={`sticky top-0 h-dvh shrink-0 self-start border-r border-line bg-panel ${
-            iconsOnly ? 'w-[60px]' : 'w-[248px]'
+          className={`sticky top-0 h-dvh shrink-0 self-start border-r border-line/70 bg-panel/70 backdrop-blur-xl ${
+            iconsOnly ? 'w-[64px]' : 'w-[256px]'
           }`}
         >
           {sidebar}
@@ -261,7 +261,7 @@ export const AppShell = ({
         <main
           id="conteudo"
           tabIndex={-1}
-          className="min-w-0 flex-1 px-7 pt-5 pb-10 outline-none"
+          className="mx-auto w-full max-w-[1480px] min-w-0 flex-1 px-8 pt-7 pb-14 outline-none"
         >
           {children}
         </main>
@@ -281,7 +281,7 @@ const NAV_BASE =
 const RAIL_BASE =
   'flex h-9 w-10 cursor-pointer items-center justify-center rounded-control outline-none focus-visible:ring-2 focus-visible:ring-focus/40';
 
-const ACTIVE = 'bg-nav-active font-medium text-ink';
+const ACTIVE = 'bg-nav-active font-semibold text-accent';
 const IDLE = 'text-ink-2 hover:bg-panel-2 hover:text-ink';
 
 /** O título de bloco da barra lateral: mono 10,5, peso 600, caixa alta. */
@@ -380,7 +380,8 @@ const Sidebar = ({
         }`}
       >
         {iconsOnly ? null : (
-          <span className="text-[0.9375rem] font-semibold tracking-[-0.01em]">
+          <span className="flex items-center gap-2 text-[1rem] font-semibold tracking-[-0.02em]">
+            <span aria-hidden="true" className="inline-block size-5 rounded-md bg-linear-to-br from-accent to-positive" />
             Patrimônio
           </span>
         )}

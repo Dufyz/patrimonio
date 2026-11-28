@@ -418,8 +418,9 @@ export const SeriesChart = ({
                   d={linePath(segment, x, y)}
                   fill="none"
                   stroke={entry.color}
-                  strokeWidth={entry.dashed === true ? 1.5 : 2}
+                  strokeWidth={entry.dashed === true ? 1.5 : 2.25}
                   strokeDasharray={entry.dashed === true ? '5 4' : undefined}
+                  strokeLinecap="round"
                   strokeLinejoin="round"
                   data-series={entry.id}
                 />

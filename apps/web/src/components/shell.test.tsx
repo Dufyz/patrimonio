@@ -177,7 +177,7 @@ describe('casca única', () => {
 
     await user.click(screen.getByRole('button', { name: 'Recolher barra lateral' }));
 
-    expect(nav()).toHaveClass('w-[60px]');
+    expect(nav()).toHaveClass('w-[64px]');
     expect(screen.getByRole('button', { name: 'Expandir barra lateral' })).toBeVisible();
     expect(globalThis.localStorage.getItem('patrimonio:sidebar-collapsed')).toBe('1');
     globalThis.localStorage.removeItem('patrimonio:sidebar-collapsed');
@@ -258,7 +258,7 @@ describe('casca única', () => {
   it('em tela média a barra lateral colapsa para ícones', () => {
     shell({ width: 1100 });
     expect(screen.queryByText('Buscar')).not.toBeInTheDocument();
-    expect(nav()).toHaveClass('w-[60px]');
+    expect(nav()).toHaveClass('w-[64px]');
   });
 
   it('em tela estreita a barra lateral vira gaveta, com o título da tela', async () => {

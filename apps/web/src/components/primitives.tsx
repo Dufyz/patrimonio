@@ -36,15 +36,15 @@ export const Panel = ({
       id={id}
       {...(title === undefined ? {} : { 'aria-labelledby': titleId })}
       className={cn(
-        'flex min-w-0 flex-col overflow-hidden rounded-panel border border-line bg-panel shadow-panel',
+        'flex min-w-0 flex-col overflow-hidden rounded-panel border border-line/80 bg-panel shadow-panel',
         className,
       )}
     >
       {title === undefined && action === undefined ? null : (
-        <header className="flex min-h-12 flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3">
+        <header className="flex min-h-14 flex-wrap items-center justify-between gap-3 border-b border-line/70 px-5 py-3.5">
           <div className="flex min-w-0 items-baseline gap-2">
             {title === undefined ? null : (
-              <h2 id={titleId} className="truncate text-panel-title font-semibold">
+              <h2 id={titleId} className="truncate text-[0.9375rem] font-semibold tracking-[-0.01em]">
                 {title}
               </h2>
             )}
