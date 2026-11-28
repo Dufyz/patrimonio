@@ -42,21 +42,21 @@
   --color-ink-3: #6d7176;
 
   /* Ação. `soft` é o fundo de linha selecionada e de item ativo. */
-  --color-accent: #0c5f86;
-  --color-accent-hover: #094d6e;
+  --color-accent: #26292d;
+  --color-accent-hover: #111315;
   --color-accent-ink: #ffffff;
-  --color-accent-soft: #e6f0f5;
+  --color-accent-soft: #ecebe7;
 
   /* Botão primário: no escuro ele não usa o acento, que é claro demais para texto branco. */
-  --color-btn: #0c5f86;
-  --color-btn-hover: #094d6e;
+  --color-btn: #26292d;
+  --color-btn-hover: #111315;
   --color-btn-ink: #ffffff;
 
   /* Papéis que mudam de forma, e não só de valor, entre os temas. */
   --color-field: #ffffff;
-  --color-nav-active: #e6f0f5;
-  --color-seg-active: #e6f0f5;
-  --color-seg-active-ink: #0c5f86;
+  --color-nav-active: #ecebe7;
+  --color-seg-active: #ecebe7;
+  --color-seg-active-ink: #26292d;
 
   /* Sinal do resultado. Nunca sozinho: o número também leva sinal. */
   --color-positive: #107c4c;
@@ -66,8 +66,8 @@
   --color-negative-soft: #fdecee;
   --color-attention-soft: #fff5e5;
   /* Azul é previsto e seleção (TEM-03). */
-  --color-planned: #2f7fb0;
-  --color-planned-soft: #e6f0f5;
+  --color-planned: #5d6b78;
+  --color-planned-soft: #ecebe7;
 
   /* Tipos de lançamento: fundo claro e texto escuro, sem competir com as categorias. */
   --color-type-buy: #eaf0fc;
@@ -101,7 +101,7 @@
    * o benchmark principal é tracejado e na cor do texto, para não competir com
    * ela.
    */
-  --color-series-1: #0c5f86;
+  --color-series-1: #26292d;
   --color-series-2: #178c93;
   --color-series-3: #7a5ac9;
   --color-series-4: #3f8a62;
@@ -110,7 +110,7 @@
   --color-series-benchmark: #667085;
 
   /* Origem do crescimento: aportes e rendimento (`--ap` e `--rd` da prancha). */
-  --color-area-contributions: #1f78a3;
+  --color-area-contributions: #5d636a;
   --color-area-return: #1e9e66;
   --color-area-loss: #c2333f;
   --color-area-payouts: #b7791f;
@@ -137,7 +137,7 @@
   --color-cat-cyan: #167fa6;
   --color-cat-indigo: #4a58c9;
 
-  --color-focus: #0c5f86;
+  --color-focus: #26292d;
   --color-overlay: rgb(18 23 34 / 0.38);
 
   --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
@@ -174,17 +174,17 @@
   --color-ink-2: #a6a8ac;
   --color-ink-3: #8a8d93;
 
-  --color-accent: #5fb4de;
-  --color-accent-hover: #82c8ea;
-  --color-accent-ink: #ffffff;
-  --color-accent-soft: rgb(95 180 222 / 0.13);
+  --color-accent: #e4e5e7;
+  --color-accent-hover: #ffffff;
+  --color-accent-ink: #111315;
+  --color-accent-soft: rgb(228 229 231 / 0.09);
 
-  --color-btn: #1f78a3;
-  --color-btn-hover: #2a88b6;
-  --color-btn-ink: #ffffff;
+  --color-btn: #e4e5e7;
+  --color-btn-hover: #f2f3f4;
+  --color-btn-ink: #111315;
 
   --color-field: #0b0c0d;
-  --color-nav-active: rgb(95 180 222 / 0.12);
+  --color-nav-active: rgb(228 229 231 / 0.09);
   --color-seg-active: #212326;
   --color-seg-active-ink: #ecedee;
 
@@ -195,7 +195,7 @@
   --color-negative-soft: rgb(255 107 122 / 0.12);
   --color-attention-soft: rgb(217 162 75 / 0.11);
   --color-planned: #6f8fe6;
-  --color-planned-soft: #17293a;
+  --color-planned-soft: #23272b;
 
   --color-type-buy: rgb(135 144 234 / 0.15);
   --color-type-buy-ink: #b7bcf3;
@@ -218,7 +218,7 @@
   --color-class-bdr: #c08f5e;
   --color-class-outros: #8b8e95;
 
-  --color-series-1: #5fb4de;
+  --color-series-1: #e4e5e7;
   --color-series-2: #4db3b8;
   --color-series-3: #9a86dc;
   --color-series-4: #5fb88a;
@@ -226,7 +226,7 @@
   --color-series-6: #7d8087;
   --color-series-benchmark: #7d8087;
 
-  --color-area-contributions: #5fb4de;
+  --color-area-contributions: #8e939a;
   --color-area-return: #3ddc97;
   --color-area-loss: #ff6b7a;
   --color-area-payouts: #d9a24b;
@@ -247,7 +247,7 @@
   --color-cat-cyan: #52b6dc;
   --color-cat-indigo: #8a96ee;
 
-  --color-focus: #5fb4de;
+  --color-focus: #e4e5e7;
   --color-overlay: rgb(0 0 0 / 0.62);
   --shadow-dialog: 0 0 0 1px rgb(0 0 0 / 0.6), 0 24px 48px rgb(0 0 0 / 0.5);
   --shadow-menu: 0 0 0 1px rgb(0 0 0 / 0.5), 0 12px 32px rgb(0 0 0 / 0.45);
